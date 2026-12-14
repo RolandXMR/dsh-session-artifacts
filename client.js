@@ -598,7 +598,12 @@ window.__ModuleLoader__.load({
         timer.current = setTimeout(() => setCopied(false), 1400)
       }, [item.path])
       const delivered = item.kinds.includes('delivered')
-      const linkedOnly = item.kinds.includes('linked') && !item.kinds.includes('created') && !delivered
+      // Nothing wrote it: every write kind disqualifies the mark, or a file the
+      // session edited and later linked would claim a reply was its only trace.
+      const linkedOnly = item.kinds.includes('linked')
+        && !item.kinds.includes('created')
+        && !item.kinds.includes('edited')
+        && !delivered
       const label = extLabel(item)
       const tone = FAMILY_TONE[item.family] ?? (item.temporary ? 'warn' : 'neutral')
       return h('li', { className: `${P}-row-wrap` },
