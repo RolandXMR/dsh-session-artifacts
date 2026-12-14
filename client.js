@@ -883,22 +883,22 @@ window.__ModuleLoader__.load({
 .${P}-section{margin:0}
 .${P}-list{list-style:none;margin:0;padding:0 0 4px}
 .${P}-row-wrap{position:relative;display:block}
-.${P}-row{display:flex;gap:9px;width:100%;padding:7px var(--${P}-gutter);padding-right:calc(var(--${P}-gutter) + 26px);border:0;background:transparent;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.${P}-row{display:flex;gap:9px;width:100%;padding:8px var(--${P}-gutter);padding-right:calc(var(--${P}-gutter) + 26px);border:0;background:transparent;text-align:left;color:inherit;font:inherit;cursor:pointer}
 .${P}-row:hover{background:var(--${P}-hover)}
 .${P}-glyph{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;margin-top:1px;border:1px solid color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 30%,var(--${P}-l1));border-radius:7px;background:color-mix(in srgb,var(--${P}-tone,transparent) 9%,transparent);color:var(--${P}-tone-ink,var(--${P}-ink-3));font-family:var(--${P}-mono);font-size:9.5px;font-weight:600;letter-spacing:.02em;text-transform:uppercase}
-.${P}-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.${P}-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .${P}-row-top{display:flex;align-items:center;gap:5px;min-width:0}
 .${P}-tick{flex:none;display:inline-flex;color:var(--${P}-ok)}
-.${P}-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--${P}-font-small);font-weight:500;color:var(--${P}-ink)}
-.${P}-metric{flex:none;display:inline-flex;gap:5px;font:var(--${P}-font-meta);font-variant-numeric:tabular-nums;white-space:nowrap}
+.${P}-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--${P}-font-small);font-weight:600;line-height:18px;letter-spacing:-.005em;color:var(--${P}-ink)}
+.${P}-metric{flex:none;display:inline-flex;gap:5px;font:var(--${P}-font-meta);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .${P}-add{color:var(--${P}-ok)}
 .${P}-del{color:var(--${P}-danger)}
 .${P}-metric[data-fresh="true"]{color:var(--${P}-accent);font-size:11px}
-.${P}-row-sub{display:flex;align-items:baseline;gap:6px;min-width:0;font:var(--${P}-font-meta);color:var(--${P}-ink-3)}
-.${P}-dir{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--${P}-mono);font-size:11.5px}
-.${P}-mark{flex:none;padding:0 4px;border-radius:4px;background:color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 14%,transparent);color:var(--${P}-tone-ink,var(--${P}-ink-3));font-size:10.5px;line-height:15px}
-.${P}-when{flex:none;white-space:nowrap}
-.${P}-desc{margin-top:1px;color:var(--${P}-ink-2);font:var(--${P}-font-meta);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.${P}-row-sub{display:flex;align-items:baseline;gap:6px;min-width:0;font:var(--${P}-font-meta);line-height:15px;color:var(--${P}-ink-3)}
+.${P}-dir{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 5px;margin-left:-5px;border-radius:4px;background:color-mix(in srgb,var(--${P}-ink-3) 9%,transparent);color:var(--${P}-ink-2);font-family:var(--${P}-mono);font-size:11px;line-height:15px;letter-spacing:-.004em}
+.${P}-mark{flex:none;padding:0 4px;border-radius:4px;background:color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 14%,transparent);color:var(--${P}-tone-ink,var(--${P}-ink-3));font-size:10px;line-height:14px}
+.${P}-when{flex:none;margin-left:auto;white-space:nowrap;font-size:11px}
+.${P}-desc{color:var(--${P}-ink-2);font:var(--${P}-font-meta);font-size:12px;line-height:17px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .${P}-copy{position:absolute;right:var(--${P}-gutter);top:6px;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--${P}-ink-3);opacity:0;pointer-events:none;cursor:pointer}
 .${P}-row-wrap:hover .${P}-copy,.${P}-copy:focus-visible,.${P}-copy[data-done="true"]{opacity:1;pointer-events:auto}
 .${P}-copy:hover{background:var(--${P}-hover);color:var(--${P}-ink)}
