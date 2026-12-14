@@ -12,7 +12,7 @@ Artifacts                                    6 files · 2 delivered   [Ext|Folde
 ┌───────────┬───────────┬────────────┬──────────┐
 │ Created 4 │ Edited 1  │ Delivered 2│ Linked 2 │     ← click a tile to hide or show that kind
 └───────────┴───────────┴────────────┴──────────┘
-[filter by name, folder, or description]        [All] [.html 2] [.md 3] [.png 1]
+[filter by name, folder, or description]   👁 2   [All] [.html 2] [.md 3] [.png 1]
 .html  2
   DOC  ✓ dsh-0-3-20261214-181147.html                3 min ago
        ~/.answer-me-with-html/pages
@@ -27,6 +27,10 @@ Rows group by **extension** (default), **folder**, or **recency**; the extension
 kind of file; the search box filters by name, folder, or the description `present` supplied. Clicking
 a row opens the file in the document preview — HTML renders, images render, Markdown and code render,
 Office documents render — and a hover button copies the path.
+
+A row whose file is no longer on disk is dimmed and marked **missing**, and the eye button in the
+search bar hides or shows those rows (it appears only when there is one). The row stays either way:
+the session did produce that file, and the log is what the card reports.
 
 ## Install
 
@@ -54,15 +58,19 @@ from before the plugin was installed appears in full.
 | `assistant/message` markdown links and images | linked | the only channel for a shell-produced file |
 | `read`, `read_image`, `bash` | — | reading a file is not producing one |
 
-A file enters the list because the **session log** says so, never because a directory changed. Two
+A file enters the list because the **session log** says so, never because a directory changed. Only a
+row's *existence* mark comes from the disk, and it is the single fact the card takes from outside the
+log. Two
 mentions of one path are one row; a row records every kind that touched it, its `+N −M` line counts
 when a tool reported hunks, and the description `present` gave it.
 
 ## What it does not do
 
-- **It never reads the filesystem.** No stat, no realpath, no existence check. A file deleted after
-  the turn stays on the list; opening it shows the preview's own error. The list is a record of the
-  session, not a directory listing.
+- **It reads the filesystem for one thing: whether a row's file is still there.** That check runs in
+  the Host when the view is built, never in the fold, and never to resolve, stat a size, or list a
+  directory. A file deleted after the turn keeps its row and gains a *missing* mark. The mark is why
+  the check is allowed at all: a card that silently dropped rows could not be trusted as a record of
+  the session.
 - **It does not know what a shell command wrote.** `bash` reports its working directory only. A
   shell-produced file is captured when the reply links it (`answer-me-with-html` requires exactly
   that) or when `present` declares it.

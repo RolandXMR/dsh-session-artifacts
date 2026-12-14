@@ -279,6 +279,7 @@ window.__ModuleLoader__.load({
     const POLL_MS = 2000
     const HIDDEN_KEY = 'dsh-session-status:hidden-kinds'
     const GROUP_KEY = 'dsh-session-status:group'
+    const MISSING_KEY = 'dsh-session-status:hide-missing'
 
     /** The extension filter's "no extension" choice; `''` already means "every extension". */
     const NO_EXT = '\u0000'
@@ -304,6 +305,8 @@ window.__ModuleLoader__.load({
         'summary.delivered': '{count} delivered',
         'summary.dropped': 'Oldest {count} dropped',
         'search': 'Filter by name, folder, or description',
+        'missing.hide': 'Hide the {count} files that are gone',
+        'missing.show': 'Show the {count} files that are gone',
         'search.clear': 'Clear the filter',
         'filter.all': 'All',
         'filter.noExt': 'No ext',
@@ -335,6 +338,7 @@ window.__ModuleLoader__.load({
         'kind.show': 'click to show',
         'kind.hide': 'click to hide',
         'mark.delivered': 'delivered',
+        'mark.missing': 'missing',
         'mark.linked': 'linked',
         'mark.temporary': 'temporary',
         'row.new': 'new',
@@ -359,6 +363,8 @@ window.__ModuleLoader__.load({
         'summary.delivered': '{count} 个已交付',
         'summary.dropped': '最早的 {count} 条已移出',
         'search': '按文件名、目录或说明筛选',
+        'missing.hide': '隐藏 {count} 个已不存在的文件',
+        'missing.show': '显示 {count} 个已不存在的文件',
         'search.clear': '清空筛选',
         'filter.all': '全部',
         'filter.noExt': '无扩展名',
@@ -390,6 +396,7 @@ window.__ModuleLoader__.load({
         'kind.show': '点击显示',
         'kind.hide': '点击隐藏',
         'mark.delivered': '已交付',
+        'mark.missing': '已不存在',
         'mark.linked': '链接',
         'mark.temporary': '临时',
         'row.new': '新建',
@@ -438,6 +445,7 @@ window.__ModuleLoader__.load({
       search: 'M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16zM21 21l-4.3-4.3',
       clear: 'M6 6l12 12M18 6 6 18',
       page: 'M6 3h8l4 4v14H6zM14 3v4h4',
+      eye: 'M2.6 12S6.2 5.9 12 5.9 21.4 12 21.4 12 17.8 18.1 12 18.1 2.6 12 2.6 12zM12 14.7a2.7 2.7 0 1 0 0-5.4 2.7 2.7 0 0 0 0 5.4z',
     }
 
     /** The glyph for one kind of artifact tile. */
@@ -603,6 +611,8 @@ window.__ModuleLoader__.load({
         if (timer.current !== 0) clearTimeout(timer.current)
         timer.current = setTimeout(() => setCopied(false), 1400)
       }, [item.path])
+      // The file is gone but the session still produced it: mark, never drop.
+      const missing = item.exists === false
       const delivered = item.kinds.includes('delivered')
       // Nothing wrote it: every write kind disqualifies the mark, or a file the
       // session edited and later linked would claim a reply was its only trace.
@@ -616,6 +626,7 @@ window.__ModuleLoader__.load({
         h('button', {
           type: 'button',
           className: `${P}-row`,
+          'data-missing': missing ? 'true' : undefined,
           title: item.path,
           'aria-label': t('row.openAria', { name: item.name }),
           onClick: () => open(item),
@@ -635,6 +646,7 @@ window.__ModuleLoader__.load({
                 : null),
           h('span', { className: `${P}-row-sub` },
             h('span', { className: `${P}-dir`, title: item.path }, item.dir),
+            missing ? h('span', { className: `${P}-mark`, 'data-tone': 'quiet' }, t('mark.missing')) : null,
             // What is surprising about a row is a file nothing wrote: a reply
             // merely pointed at it. Say so, so "linked" and "written" differ at
             // a glance.
@@ -663,6 +675,7 @@ window.__ModuleLoader__.load({
       const [group, setGroup] = useStoredChoice(GROUP_KEY, ['ext', 'dir', 'flat'], 'ext')
       const [query, setQuery] = useState('')
       const [ext, setExt] = useState('')
+      const [hideMissing, setHideMissing] = useState(() => readStored(MISSING_KEY) === '1')
       const [copiedAll, setCopiedAll] = useState(false)
       const copyTimer = useRef(0)
       useEffect(() => () => { if (copyTimer.current !== 0) clearTimeout(copyTimer.current) }, [])
@@ -695,13 +708,14 @@ window.__ModuleLoader__.load({
       const visible = useMemo(() => items
         .filter(item => {
           if (!item.kinds.some(kind => !hidden.has(kind))) return false
+          if (hideMissing && item.exists === false) return false
           if (!matchesExt(item, ext)) return false
           if (needle === '') return true
           return item.name.toLowerCase().includes(needle)
             || item.dir.toLowerCase().includes(needle)
             || item.description.toLowerCase().includes(needle)
         })
-        .sort((a, b) => b.seq - a.seq), [items, hidden, ext, needle])
+        .sort((a, b) => b.seq - a.seq), [items, hidden, ext, needle, hideMissing])
 
       /** The visible rows under their headings, in listing order. */
       const groups = useMemo(() => {
@@ -723,7 +737,9 @@ window.__ModuleLoader__.load({
         }))
       }, [visible, group, t])
 
-      const filterActive = needle !== '' || ext !== '' || hidden.size > 0
+      const missingCount = items.filter(item => item.exists === false).length
+      // Hiding an empty set is not a filter: the footer should not claim one.
+      const filterActive = needle !== '' || ext !== '' || hidden.size > 0 || (hideMissing && missingCount > 0)
       const hiddenCount = items.length - items.filter(item => item.kinds.some(kind => !hidden.has(kind))).length
       const dropped = view?.dropped ?? 0
       const openItem = useCallback(item => open(fileAddress(sessionId, item.path), item.path, item.name), [open, sessionId])
@@ -733,9 +749,17 @@ window.__ModuleLoader__.load({
         if (copyTimer.current !== 0) clearTimeout(copyTimer.current)
         copyTimer.current = setTimeout(() => setCopiedAll(false), 1600)
       }, [visible])
+      const toggleMissing = useCallback(() => {
+        setHideMissing(value => {
+          writeStored(MISSING_KEY, value ? '0' : '1')
+          return !value
+        })
+      }, [])
       const clearFilters = useCallback(() => {
         setQuery('')
         setExt('')
+        setHideMissing(false)
+        writeStored(MISSING_KEY, '0')
         for (const kind of KINDS) if (hidden.has(kind)) toggleHidden(kind)
       }, [hidden, toggleHidden])
 
@@ -805,6 +829,17 @@ window.__ModuleLoader__.load({
                 setQuery('')
               },
             }),
+            missingCount === 0
+              ? null
+              : h('button', {
+                type: 'button',
+                className: `${P}-missing`,
+                'data-on': hideMissing ? 'true' : 'false',
+                'aria-pressed': hideMissing ? 'true' : 'false',
+                title: t(hideMissing ? 'missing.show' : 'missing.hide', { count: missingCount }),
+                'aria-label': t(hideMissing ? 'missing.show' : 'missing.hide', { count: missingCount }),
+                onClick: toggleMissing,
+              }, h(Icon, { size: 12, d: ICON.eye }), h('span', null, String(missingCount))),
             query === ''
               ? null
               : h('button', {
@@ -873,6 +908,9 @@ window.__ModuleLoader__.load({
 .${P}-search input::-webkit-search-cancel-button{display:none}
 .${P}-search-clear{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--${P}-ink-3);cursor:pointer}
 .${P}-search-clear:hover{background:var(--${P}-hover);color:var(--${P}-ink)}
+.${P}-missing{flex:none;display:inline-flex;align-items:center;gap:3px;height:18px;padding:0 5px;border:0;border-radius:4px;background:transparent;color:var(--${P}-ink-3);font:var(--${P}-font-micro);font-variant-numeric:tabular-nums;cursor:pointer}
+.${P}-missing:hover{background:var(--${P}-hover);color:var(--${P}-ink-2)}
+.${P}-missing[data-on="true"]{background:color-mix(in srgb,var(--${P}-accent) 12%,transparent);color:var(--${P}-accent)}
 .${P}-exts{display:flex;flex-wrap:wrap;gap:4px}
 .${P}-ext{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px;border:1px solid var(--${P}-l1);border-radius:6px;background:transparent;color:var(--${P}-ink-3);font:var(--${P}-font-micro);white-space:nowrap;cursor:pointer}
 .${P}-ext:hover{background:var(--${P}-hover);color:var(--${P}-ink-2)}
@@ -897,6 +935,10 @@ window.__ModuleLoader__.load({
 .${P}-row-sub{display:flex;align-items:baseline;gap:6px;min-width:0;font:var(--${P}-font-meta);line-height:15px;color:var(--${P}-ink-3)}
 .${P}-dir{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 5px;margin-left:-5px;border-radius:4px;background:color-mix(in srgb,var(--${P}-ink-3) 9%,transparent);color:var(--${P}-ink-2);font-family:var(--${P}-mono);font-size:11px;line-height:15px;letter-spacing:-.004em}
 .${P}-mark{flex:none;padding:0 4px;border-radius:4px;background:color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 14%,transparent);color:var(--${P}-tone-ink,var(--${P}-ink-3));font-size:10px;line-height:14px}
+.${P}-mark[data-tone="quiet"]{background:transparent;color:var(--${P}-ink-3);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--${P}-ink-3) 30%,transparent)}
+.${P}-row[data-missing="true"] .${P}-name{color:var(--${P}-ink-3)}
+.${P}-row[data-missing="true"] .${P}-glyph{opacity:.5}
+.${P}-row[data-missing="true"] .${P}-dir{color:var(--${P}-ink-3)}
 .${P}-when{flex:none;margin-left:auto;white-space:nowrap;font-size:11px}
 .${P}-desc{color:var(--${P}-ink-2);font:var(--${P}-font-meta);font-size:12px;line-height:17px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .${P}-copy{position:absolute;right:var(--${P}-gutter);top:6px;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--${P}-ink-3);opacity:0;pointer-events:none;cursor:pointer}

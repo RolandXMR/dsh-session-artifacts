@@ -6,6 +6,7 @@
  */
 
 import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { apply, init, linkedPaths, measure, patchPaths } from '../lib/fold.js'
 import { stateSchema, viewSchema } from '../lib/schema.js'
@@ -180,6 +181,33 @@ test('the view is stable while the state is', () => {
   const state = foldAll([['tool/call', { callId: 'w1', name: 'write', arguments: '{}' }]])
   assert.equal(view(state), view(state))
   assert.notEqual(view(state), view(foldAll([['tool/call', { callId: 'w2', name: 'write', arguments: '{}' }]])))
+})
+
+test('the view marks a path that is no longer on disk, and only that', () => {
+  // A real file next to this test, and a sibling name nothing ever wrote.
+  const here = fileURLToPath(new URL('./fold.test.mjs', import.meta.url))
+  const gone = fileURLToPath(new URL('./never-written-anywhere.html', import.meta.url))
+  const state = foldAll([
+    ['tool/call', { callId: 'c1', name: 'write', arguments: '{}' }],
+    ['tool/result', result('c1', { operation: 'create', path: here, diffs: [] })],
+    ['tool/call', { callId: 'c2', name: 'write', arguments: '{}' }],
+    ['tool/result', result('c2', { operation: 'create', path: gone, diffs: [] })],
+  ])
+  const view = createView()(state)
+  assert.equal(view.items.find(item => item.path === here).exists, true)
+  assert.equal(view.items.find(item => item.path === gone).exists, false)
+})
+
+test('the view re-probes existence on its timer, not only on a new event', () => {
+  let present = true
+  const view = createView({ probe: () => present, ttl: 0 })
+  const state = foldAll([
+    ['tool/call', { callId: 'c1', name: 'write', arguments: '{}' }],
+    ['tool/result', result('c1', { operation: 'create', path: `${CWD}/a.md`, diffs: [] })],
+  ])
+  assert.equal(view(state).items[0].exists, true)
+  present = false
+  assert.equal(view(state).items[0].exists, false)
 })
 
 test('the view describes paths against the workspace, home, or nothing', () => {
