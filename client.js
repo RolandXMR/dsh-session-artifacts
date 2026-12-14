@@ -410,16 +410,22 @@ window.__ModuleLoader__.load({
 
     // ---- glyphs ----------------------------------------------------------------
 
-    /** The tab's glyph: a stack of layers — a collection of things. */
+    /**
+     * The tab's glyph: a package. The card's job is to hand the session's
+     * output over, and a box says that where a stack of diamonds only said
+     * "collections". Amber is the plugin's own hue, mixed with the host's ink
+     * so the glyph still dims with an inactive tab.
+     */
     function TabGlyph(size = 16) {
       return h('svg', {
         width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
-        stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round',
+        stroke: 'color-mix(in srgb, #F5A524 72%, currentColor)',
+        strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round',
         'aria-hidden': true,
       },
-      h('path', { d: 'M12 2.75 21 8l-9 5.25L3 8z' }),
-      h('path', { d: 'M3 12.5 12 17.75 21 12.5' }),
-      h('path', { d: 'M3 16.75 12 22l9-5.25' }))
+      h('path', { d: 'M12 2.9 21 8v8.1L12 21.1 3 16.1V8z' }),
+      h('path', { d: 'M3 8 12 13.1 21 8' }),
+      h('path', { d: 'M12 13.1v8' }))
     }
 
     /** The stroke paths this card draws. */
