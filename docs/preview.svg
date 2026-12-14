@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" fill="none">
+  <defs>
+    <clipPath id="dssPreviewRows">
+      <rect x="382" y="96" width="212" height="152" rx="8"/>
+    </clipPath>
+  </defs>
+
+  <!-- the conversation the artifacts came from -->
+  <rect x="32" y="48" width="288" height="204" rx="14" fill="#8A93A6" fill-opacity="0.12"/>
+  <rect x="56" y="76" width="180" height="12" rx="6" fill="#8A93A6" fill-opacity="0.45"/>
+  <rect x="56" y="100" width="240" height="8" rx="4" fill="#8A93A6" fill-opacity="0.26"/>
+  <rect x="56" y="116" width="228" height="8" rx="4" fill="#8A93A6" fill-opacity="0.26"/>
+  <rect x="56" y="132" width="196" height="8" rx="4" fill="#8A93A6" fill-opacity="0.26"/>
+  <!-- a reply that links the page it made -->
+  <rect x="56" y="164" width="240" height="44" rx="9" fill="#5B8DEF" fill-opacity="0.14"/>
+  <rect x="72" y="176" width="14" height="20" rx="3" fill="#5B8DEF" fill-opacity="0.55"/>
+  <rect x="96" y="178" width="148" height="7" rx="3.5" fill="#5B8DEF" fill-opacity="0.6"/>
+  <rect x="96" y="192" width="104" height="7" rx="3.5" fill="#5B8DEF" fill-opacity="0.35"/>
+  <!-- the arrow into the card -->
+  <path d="M336 150h28" stroke="#8A93A6" stroke-opacity="0.6" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M356 143.5 364 150l-8 6.5" stroke="#8A93A6" stroke-opacity="0.6" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- the Artifacts card -->
+  <rect x="376" y="40" width="228" height="220" rx="12" fill="#8A93A6" fill-opacity="0.1"/>
+  <rect x="376" y="40" width="228" height="34" rx="12" fill="#8A93A6" fill-opacity="0.16"/>
+  <rect x="376" y="66" width="228" height="8" fill="#8A93A6" fill-opacity="0.16"/>
+  <rect x="392" y="53" width="76" height="8" rx="4" fill="#8A93A6" fill-opacity="0.55"/>
+  <rect x="536" y="51" width="52" height="12" rx="6" fill="#8A93A6" fill-opacity="0.3"/>
+
+  <!-- four count tiles -->
+  <rect x="392" y="86" width="47" height="34" rx="8" fill="#5B8DEF" fill-opacity="0.16" stroke="#5B8DEF" stroke-opacity="0.3"/>
+  <rect x="401" y="94" width="18" height="7" rx="3.5" fill="#5B8DEF" fill-opacity="0.85"/>
+  <rect x="401" y="107" width="30" height="5" rx="2.5" fill="#8A93A6" fill-opacity="0.42"/>
+  <rect x="447" y="86" width="47" height="34" rx="8" fill="#7A6BEA" fill-opacity="0.14" stroke="#7A6BEA" stroke-opacity="0.3"/>
+  <rect x="456" y="94" width="16" height="7" rx="3.5" fill="#7A6BEA" fill-opacity="0.8"/>
+  <rect x="456" y="107" width="30" height="5" rx="2.5" fill="#8A93A6" fill-opacity="0.42"/>
+  <rect x="502" y="86" width="47" height="34" rx="8" fill="#1F9D55" fill-opacity="0.14" stroke="#1F9D55" stroke-opacity="0.3"/>
+  <rect x="511" y="94" width="14" height="7" rx="3.5" fill="#1F9D55" fill-opacity="0.8"/>
+  <rect x="511" y="107" width="30" height="5" rx="2.5" fill="#8A93A6" fill-opacity="0.42"/>
+  <rect x="557" y="86" width="35" height="34" rx="8" fill="#D99A06" fill-opacity="0.14" stroke="#D99A06" stroke-opacity="0.3"/>
+  <rect x="564" y="94" width="12" height="7" rx="3.5" fill="#D99A06" fill-opacity="0.8"/>
+  <rect x="564" y="107" width="22" height="5" rx="2.5" fill="#8A93A6" fill-opacity="0.42"/>
+
+  <!-- grouped rows: an extension heading, then its files -->
+  <g clip-path="url(#dssPreviewRows)">
+    <rect x="392" y="132" width="34" height="6" rx="3" fill="#8A93A6" fill-opacity="0.5"/>
+
+    <rect x="392" y="146" width="20" height="20" rx="5" fill="#5B8DEF" fill-opacity="0.2"/>
+    <rect x="420" y="149" width="112" height="7" rx="3.5" fill="#8A93A6" fill-opacity="0.7"/>
+    <rect x="420" y="161" width="72" height="5" rx="2.5" fill="#8A93A6" fill-opacity="0.35"/>
+    <rect x="548" y="150" width="28" height="6" rx="3" fill="#1F9D55" fill-opacity="0.7"/>
+
+    <rect x="392" y="178" width="20" height="20" rx="5" fill="#5B8DEF" fill-opacity="0.2"/>
+    <rect x="420" y="181" width="90" height="7" rx="3.5" fill="#8A93A6" fill-opacity="0.7"/>
+    <rect x="420" y="193" width="124" height="5" rx="2.5" fill="#8A93A6" fill-opacity="0.35"/>
+    <circle cx="562" cy="185" r="4" fill="#1F9D55" fill-opacity="0.8"/>
+
+    <rect x="392" y="210" width="34" height="6" rx="3" fill="#8A93A6" fill-opacity="0.5"/>
+
+    <rect x="392" y="224" width="20" height="20" rx="5" fill="#1F9D55" fill-opacity="0.2"/>
+    <rect x="420" y="227" width="102" height="7" rx="3.5" fill="#8A93A6" fill-opacity="0.7"/>
+    <rect x="420" y="239" width="84" height="5" rx="2.5" fill="#8A93A6" fill-opacity="0.35"/>
+  </g>
+
+</svg>

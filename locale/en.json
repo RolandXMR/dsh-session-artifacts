@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Session artifacts",
+    "description": "An Artifacts side card listing every file this session produced: what the agent wrote or edited, what apply_patch changed, what present delivered, and what a reply linked or showed — including pages and images a shell command made outside the workspace. Rows group by extension, folder, or recency, filter by kind through four count tiles and an extension strip, and open in the document preview with one click. The list is derived from the session log on the Host, so compaction never shortens it and installing the plugin into an existing profile still shows past sessions in full; nothing is read from disk until a row is opened.",
+    "detail": "docs/DETAIL.md"
+  }
+}

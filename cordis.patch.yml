@@ -1,0 +1,13 @@
+# DSH bundle patch for dsh-session-status.
+#
+# Row 1 mounts the Host plugin: one session projection unit (`sessionArtifacts`)
+# that folds the session log into the list of files this session produced, and
+# the client view the Artifacts side card renders from. There are no tools and
+# no routes — the card reads the projection, never the filesystem.
+- insert:
+    - id: session-status
+      name: 'dsh-session-status'
+      config:
+        maxItems: 500
+        capturePresent: true
+        captureLinks: true

@@ -1,0 +1,60 @@
+{
+  "name": "dsh-session-status",
+  "version": "0.1.0",
+  "description": "An Artifacts side card for DeepSeek Harness: every file this session created, edited, delivered, or linked — write and edit results, apply_patch, present deliveries, and the files a reply links or shows — grouped by extension, filterable, and one click from opening in the document preview.",
+  "license": "MIT",
+  "author": "RolandXMR",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RolandXMR/dsh-session-status.git"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "dsh-better-sidebar",
+    "artifacts",
+    "deliverables",
+    "session"
+  ],
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "scripts": {
+    "check": "node --check index.js && node --check client.js && for f in lib/*.js; do node --check \"$f\" || exit 1; done && node test/fold.test.mjs && node test/plugin.test.mjs"
+  }
+}

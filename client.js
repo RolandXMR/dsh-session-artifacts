@@ -1,0 +1,1014 @@
+/**
+ * dsh-session-status — browser half: the Artifacts side card.
+ *
+ * A tab in the right sidebar (Better Sidebar's side card when it is installed,
+ * DSH's own right sidebar otherwise) listing every file this session produced:
+ * what `write` and `edit` wrote, what `apply_patch` changed, what `present`
+ * delivered, and what a reply linked or showed. Rows group by extension, by
+ * folder, or by recency, filter by kind through the count tiles, and open in
+ * the document preview with one click.
+ *
+ * The data is one session projection — `sessionArtifacts`, computed on the Host
+ * from the session log. The card folds nothing and never reads the filesystem:
+ * every name, folder, extension, family, and count arrives already worked out,
+ * which is why a session compacted mid-conversation, or one whose files predate
+ * this plugin, still shows its full history. A Host that cannot hand a slot the
+ * projection hook (Better Sidebar's own pane) reads the same view through the
+ * card's one route instead, so both transports show one computation.
+ *
+ * It is built from the same kit as the Memory and Sessions cards, so the three
+ * read as one family.
+ *
+ * Plain React without JSX, so the bundle needs no build step; every colour is
+ * a --dsw-* theme token and the type follows DSH's own font.
+ */
+window.__ModuleLoader__.load({
+  id: 'dsh-session-status',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+    const { useState, useEffect, useMemo, useCallback, useRef } = React
+
+    /** This card's prefix for class names and custom properties. */
+    const P = 'dss'
+
+    // ==== side-card kit: begin ====================================================
+    //
+    // The look the Memory card (dsh-session-memory) and the Sessions card
+    // (dsh-session-handoff) share: one type scale, one set of colours, and the
+    // parts both cards are built from — the header with its view tabs, icon
+    // buttons, segments, count tiles, the day-grouped timeline, chips, quotes,
+    // the foot strip, buttons, and the empty and loading states.
+    //
+    // This block is the same text in both plugins, byte for byte. Change it in
+    // both, or the two cards drift apart again. It is copied rather than
+    // imported because each plugin ships one browser file with no build step
+    // and must work without the other installed.
+    //
+    // Class names and custom properties are written `kit-…` here and take the
+    // card's own prefix (P) when the stylesheet is built, so the two cards
+    // never touch each other's rules. A part is coloured by `data-tone`:
+    // accent, done, ok, warn, danger, or neutral.
+    //
+    // Type: body 14 for text that is read (a note), small 13 for the card's
+    // own words, meta 12 for times and counts, micro 11 for fine print.
+
+    const KIT_CSS = `
+:where(.kit-root,.kit-float){--kit-family:var(--dsw-font-family,system-ui,sans-serif);--kit-mono:var(--ds-font-family-code,ui-monospace,monospace);--kit-font-body:400 14px/20px var(--kit-family);--kit-font-strong:600 14px/20px var(--kit-family);--kit-font-small:400 13px/20px var(--kit-family);--kit-font-meta:400 12px/18px var(--kit-family);--kit-font-micro:400 11px/14px var(--kit-family);--kit-font-eyebrow:600 12px/16px var(--kit-family);--kit-ink:var(--dsw-alias-label-primary,currentColor);--kit-ink-2:var(--dsw-alias-label-secondary,color-mix(in srgb,currentColor 70%,transparent));--kit-ink-3:var(--dsw-alias-label-tertiary,color-mix(in srgb,currentColor 48%,transparent));--kit-accent:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary,#3b82f6));--kit-done:var(--dsw-alias-state-done-primary,var(--dsw-alias-button-info-fill,#6b5cff));--kit-ok:var(--dsw-alias-state-success-primary,#1f9d55);--kit-warn:var(--dsw-alias-state-warn-primary,#d99a06);--kit-warn-ink:var(--dsw-alias-state-warn-label,var(--kit-warn));--kit-danger:var(--dsw-alias-state-error-primary,#d33);--kit-l1:var(--dsw-alias-border-l1,rgba(127,127,127,.12));--kit-l2:var(--dsw-alias-border-l2,rgba(127,127,127,.2));--kit-base:var(--dsw-alias-bg-base,#fff);--kit-layer:var(--dsw-alias-bg-layer-1,#fff);--kit-hover:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.1));--kit-gutter:16px;color:var(--kit-ink);font:var(--kit-font-small);-webkit-font-smoothing:antialiased}
+:where(.kit-root,.kit-float) :where(*,*::before,*::after){box-sizing:border-box}
+/* One element of specificity: enough to beat a page-wide rule for buttons, and
+   still under every class below. */
+:where(.kit-root,.kit-float) :is(button,input,textarea){font:inherit;color:inherit}
+:where(.kit-root,.kit-float) :focus-visible{outline:2px solid var(--dsw-alias-interactive-bg-hover-accent,var(--kit-accent));outline-offset:-1px}
+:where(.kit-root,.kit-float) [data-tone="accent"]{--kit-tone:var(--kit-accent);--kit-tone-ink:var(--kit-accent)}
+:where(.kit-root,.kit-float) [data-tone="done"]{--kit-tone:var(--kit-done);--kit-tone-ink:var(--kit-done)}
+:where(.kit-root,.kit-float) [data-tone="ok"]{--kit-tone:var(--kit-ok);--kit-tone-ink:var(--kit-ok)}
+:where(.kit-root,.kit-float) [data-tone="warn"]{--kit-tone:var(--kit-warn);--kit-tone-ink:var(--kit-warn-ink)}
+:where(.kit-root,.kit-float) [data-tone="danger"]{--kit-tone:var(--kit-danger);--kit-tone-ink:var(--kit-danger)}
+:where(.kit-root,.kit-float) [data-tone="neutral"]{--kit-tone:var(--kit-ink-3);--kit-tone-ink:var(--kit-ink-2)}
+.kit-root{flex:1;min-width:0;min-height:0;height:100%;display:flex;flex-direction:column;overflow:hidden;container-type:inline-size;container-name:kit-box}
+.kit-icon{flex:none;display:block}
+.kit-mono{font-family:var(--kit-mono);font-size:11.5px;overflow-wrap:anywhere}
+.kit-faint{margin:0;color:var(--kit-ink-3);font:var(--kit-font-meta)}
+.kit-eyebrow{font:var(--kit-font-eyebrow);color:var(--kit-ink-2)}
+.kit-pulse{flex:none;width:5px;height:5px;border-radius:50%;background:currentColor;animation:kit-pulse 1.4s ease-in-out infinite}
+
+/* the header: the view tabs, one line of status, the card's actions */
+.kit-header{flex:none;display:flex;align-items:center;gap:6px;height:40px;padding:0 8px 0 var(--kit-gutter);border-bottom:1px solid var(--kit-l1)}
+.kit-views{flex:none;align-self:stretch;display:flex;gap:16px;margin-right:8px}
+.kit-views button{position:relative;display:inline-flex;align-items:center;gap:5px;padding:0;border:0;background:transparent;color:var(--kit-ink-3);font:var(--kit-font-small);font-weight:500;white-space:nowrap;cursor:pointer}
+.kit-views button:hover{color:var(--kit-ink)}
+.kit-views button[aria-selected="true"]{color:var(--kit-ink)}
+.kit-views button[aria-selected="true"]::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px 2px 0 0;background:var(--kit-ink)}
+.kit-badge{min-width:18px;height:16px;padding:0 5px;border-radius:8px;background:var(--kit-hover);color:var(--kit-ink-2);font:var(--kit-font-micro);line-height:16px;text-align:center;font-variant-numeric:tabular-nums}
+.kit-new-dot{position:absolute;top:9px;right:-8px;width:6px;height:6px;border-radius:50%;background:var(--kit-accent)}
+.kit-summary{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font:var(--kit-font-meta);color:var(--kit-ink-3)}
+.kit-summary[data-tone],.kit-summary [data-tone]{color:var(--kit-tone-ink)}
+.kit-icon-button{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--kit-ink-2);cursor:pointer}
+.kit-icon-button:hover:not(:disabled){background:var(--kit-hover);color:var(--kit-ink)}
+.kit-icon-button:disabled{opacity:.4;cursor:default}
+.kit-icon-button[data-size="small"]{width:22px;height:22px;border-radius:5px}
+.kit-icon-button[data-spin="true"] svg{animation:kit-spin .8s linear infinite}
+.kit-icon-button[data-done="true"]{color:var(--kit-ok)}
+.kit-icon-button[aria-expanded="true"]{background:var(--kit-hover);color:var(--kit-ink)}
+
+/* an either-or control; the words stay on one line */
+.kit-segment{flex:none;display:inline-flex;gap:1px;padding:1px;border:1px solid var(--kit-l2);border-radius:7px}
+.kit-segment button{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border:0;border-radius:5px;background:transparent;color:var(--kit-ink-3);font:var(--kit-font-meta);white-space:nowrap;cursor:pointer}
+.kit-segment button:hover:not(:disabled){color:var(--kit-ink)}
+.kit-segment button[aria-pressed="true"]{background:var(--kit-hover);color:var(--kit-ink);font-weight:500}
+.kit-segment button:disabled{opacity:.45;cursor:default}
+
+/* a line of news under the header; a tone makes it a box */
+.kit-banner{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px var(--kit-gutter) 0;color:var(--kit-ink-3);font:var(--kit-font-meta)}
+.kit-banner[data-tone]{padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--kit-tone) 8%,transparent);color:var(--kit-tone-ink);font:var(--kit-font-small)}
+
+/* the body scrolls, unless a view pins its own parts and scrolls one of them */
+.kit-body{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.kit-body[data-pinned="true"]{overflow:hidden}
+.kit-scroll{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding-bottom:20px;scrollbar-width:thin}
+.kit-scroll>*{flex:none}
+.kit-scroll>.kit-empty{flex:1}
+.kit-foot{flex:none;display:flex;align-items:center;gap:8px;min-height:40px;padding:6px var(--kit-gutter);border-top:1px solid var(--kit-l1);color:var(--kit-ink-3);font:var(--kit-font-meta)}
+.kit-foot-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* nothing to show, and not yet loaded */
+.kit-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:32px 24px;text-align:center;color:var(--kit-ink-3)}
+.kit-empty p{margin:0;max-width:300px}
+.kit-empty-title{color:var(--kit-ink-2);font-weight:500}
+.kit-empty-hint{font:var(--kit-font-meta)}
+.kit-blank{margin:0;padding:12px 14px;border:1px dashed var(--kit-l2);border-radius:8px;color:var(--kit-ink-3)}
+.kit-skeleton{display:flex;flex-direction:column;gap:8px;padding:14px var(--kit-gutter)}
+.kit-skeleton span{height:56px;border-radius:8px;background:linear-gradient(90deg,var(--kit-l1),var(--kit-l2),var(--kit-l1));background-size:200% 100%;animation:kit-shimmer 1.2s ease-in-out infinite}
+
+/* buttons */
+.kit-button{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:26px;padding:0 10px;border:1px solid var(--kit-l2);border-radius:6px;background:transparent;font-weight:500;white-space:nowrap;cursor:pointer}
+.kit-button:hover:not(:disabled){background:var(--kit-hover)}
+.kit-button[aria-expanded="true"]{background:var(--kit-hover)}
+.kit-button:disabled{opacity:.45;cursor:default}
+.kit-button[data-size="small"]{height:24px;padding:0 8px;font-weight:400}
+.kit-button[data-kind="primary"]{border-color:transparent;background:var(--dsw-alias-button-primary-fill,var(--kit-ink));color:var(--kit-base)}
+.kit-button[data-kind="danger"]{border-color:transparent;background:var(--kit-danger);color:#fff}
+.kit-button[data-kind="primary"]:hover:not(:disabled),.kit-button[data-kind="danger"]:hover:not(:disabled){opacity:.9}
+.kit-button[data-kind="primary"]:hover:not(:disabled){background:var(--dsw-alias-button-primary-fill,var(--kit-ink))}
+.kit-button[data-kind="danger"]:hover:not(:disabled){background:var(--kit-danger)}
+.kit-button[data-kind="warning"]{border-color:color-mix(in srgb,var(--kit-danger) 30%,transparent);color:var(--kit-danger)}
+
+/* count tiles: one per kind of activity; a click hides or shows that kind */
+.kit-tiles{flex:none;display:flex;align-items:stretch;gap:5px;padding:12px var(--kit-gutter);border-bottom:1px solid var(--kit-l1)}
+.kit-tile{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 7px 7px;border:1px solid color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 34%,var(--kit-l1));border-radius:8px;background:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 9%,transparent);text-align:left;cursor:pointer;transition:background .12s ease,border-color .12s ease,opacity .12s ease}
+.kit-tile:hover{background:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 16%,transparent)}
+.kit-tile-top{display:flex;align-items:center;gap:5px;min-width:0}
+.kit-tile-top svg{flex:none;color:var(--kit-tone-ink,var(--kit-ink-3))}
+.kit-tile-count{font:var(--kit-font-strong);font-variant-numeric:tabular-nums;color:var(--kit-ink)}
+.kit-tile-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--kit-font-micro);color:var(--kit-ink-2)}
+.kit-tile[data-off="true"]{border-color:var(--kit-l1);background:transparent}
+.kit-tile[data-off="true"] svg{opacity:.4}
+.kit-tile[data-off="true"] :is(.kit-tile-count,.kit-tile-label){color:var(--kit-ink-3);text-decoration:line-through;text-decoration-color:color-mix(in srgb,currentColor 50%,transparent)}
+.kit-tile[data-empty="true"]{opacity:.5}
+
+/* the timeline: a sticky heading per day; each row a glyph in its tone, one
+   sentence with the time at its right, then chips and a quote */
+.kit-day{position:sticky;top:0;z-index:1;display:flex;align-items:baseline;gap:6px;margin:0;padding:12px var(--kit-gutter) 8px;background:var(--kit-base);font:var(--kit-font-eyebrow);color:var(--kit-ink-2)}
+.kit-day-count{font-weight:400;font-variant-numeric:tabular-nums;color:var(--kit-ink-3)}
+.kit-timeline{list-style:none;margin:0;padding:2px var(--kit-gutter) 4px}
+.kit-timeline>li{position:relative;display:flex;gap:10px;padding:0 0 16px}
+.kit-timeline>li:not(:last-child)::before{content:'';position:absolute;left:11.5px;top:28px;bottom:4px;width:1px;background:var(--kit-l1)}
+.kit-timeline>li[data-fresh="true"]{animation:kit-drop .38s cubic-bezier(.2,.9,.25,1.04) backwards}
+.kit-tl-icon{flex:none;display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;border:1px solid color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 36%,var(--kit-l1));background:color-mix(in srgb,var(--kit-tone,transparent) 8%,var(--kit-base));color:var(--kit-tone-ink,var(--kit-ink-3))}
+.kit-tl-main{flex:1;min-width:0;padding-top:2px}
+.kit-tl-text{color:var(--kit-ink-2);overflow-wrap:anywhere}
+.kit-tl-text::after{content:'';display:table;clear:both}
+.kit-tl-time{float:right;margin-left:10px;font:var(--kit-font-meta);line-height:20px;font-variant-numeric:tabular-nums;color:var(--kit-ink-3);white-space:nowrap}
+.kit-tl-name{font-weight:600;color:var(--kit-ink)}
+.kit-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.kit-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;height:20px;padding:0 7px;border:1px solid var(--kit-l2);border-radius:5px;color:var(--kit-ink-2);font:var(--kit-font-meta);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kit-chip.kit-mono{font-family:var(--kit-mono);font-size:11.5px}
+.kit-chip[data-tone]{border-color:color-mix(in srgb,var(--kit-tone) 40%,transparent);color:var(--kit-tone-ink)}
+.kit-chip[data-fill="true"]{background:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 10%,transparent)}
+.kit-chip[data-dashed="true"]{border-style:dashed}
+.kit-quote{margin-top:6px;padding-left:10px;border-left:2px solid color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 45%,transparent);color:var(--kit-ink-2);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+
+/* a narrow card keeps the numbers and drops the words */
+@container kit-box (max-width:340px){.kit-tiles{gap:4px}.kit-tile{align-items:center;padding:6px 4px}.kit-tile-label{display:none}}
+@container kit-box (max-width:300px){.kit-summary{visibility:hidden}}
+
+@keyframes kit-spin{to{transform:rotate(360deg)}}
+@keyframes kit-pulse{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes kit-shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
+@keyframes kit-rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes kit-drop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+/* Motion is decoration: every state it draws is also written in words and colour. */
+@media (prefers-reduced-motion: reduce){
+  :where(.kit-root,.kit-float),:where(.kit-root,.kit-float) :where(*,*::before,*::after){animation:none!important;transition:none!important}
+}
+`
+
+    /** A stylesheet written with `kit-` names, under this card's own prefix. */
+    const kitCss = text => text.replace(/\bkit-/gu, `${P}-`)
+
+    function readStored(key) {
+      try { return window.localStorage.getItem(key) } catch { return null }
+    }
+
+    function writeStored(key, value) {
+      try { window.localStorage.setItem(key, value) } catch { /* storage is off; the choice lasts this page */ }
+    }
+
+    /** The kinds of activity a reader has hidden, kept across reloads: [hidden, toggle]. */
+    function useHidden(key, kinds, initial = []) {
+      const [hidden, setHidden] = useState(() => {
+        try {
+          const stored = readStored(key)
+          const list = stored === null ? initial : JSON.parse(stored)
+          return new Set(Array.isArray(list) ? list.filter(kind => kinds.includes(kind)) : initial)
+        } catch { return new Set(initial) }
+      })
+      const toggle = useCallback(kind => setHidden((previous) => {
+        const next = new Set(previous)
+        if (next.has(kind)) next.delete(kind)
+        else next.add(kind)
+        writeStored(key, JSON.stringify([...next]))
+        return next
+      }), [key])
+      return [hidden, toggle]
+    }
+
+    function Icon({ size = 14, d, children, className, ...rest }) {
+      return h('svg', { className: `${P}-icon${className ? ` ${className}` : ''}`, width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, ...rest },
+        d ? h('path', { d }) : null, children)
+    }
+
+    /** The header's view switch, as underlined words: `views` is [{ key, label, title?, badge?, dot? }]. */
+    function ViewTabs({ views, value, onChange, label }) {
+      return h('div', { className: `${P}-views`, role: 'tablist', 'aria-label': label },
+        views.map(view => h('button', {
+          key: view.key,
+          type: 'button',
+          role: 'tab',
+          'aria-selected': value === view.key ? 'true' : 'false',
+          title: view.title,
+          onClick: () => onChange(view.key),
+        },
+        view.label,
+        view.badge ? h('span', { className: `${P}-badge` }, view.badge) : null,
+        view.dot ? h('span', { className: `${P}-new-dot`, 'aria-hidden': true }) : null)))
+    }
+
+    /** An either-or control: `options` is [{ key, label, title?, icon?, disabled? }]. */
+    function Segment({ options, value, onChange, label, title }) {
+      return h('div', { className: `${P}-segment`, role: 'group', 'aria-label': label, title },
+        options.map(option => h('button', {
+          key: option.key,
+          type: 'button',
+          'aria-pressed': value === option.key ? 'true' : 'false',
+          'aria-label': option.title,
+          disabled: option.disabled === true,
+          onClick: () => onChange(option.key),
+        }, option.icon ?? null, option.label)))
+    }
+
+    /** One kind of activity as a tinted tile: its glyph, its count, its name. A click hides or shows the kind. */
+    function Tile({ tone, icon, count, label, title, shown, onToggle }) {
+      return h('button', {
+        type: 'button',
+        className: `${P}-tile`,
+        'data-tone': tone,
+        'data-off': shown ? undefined : 'true',
+        'data-empty': count === 0 ? 'true' : undefined,
+        'aria-pressed': shown ? 'true' : 'false',
+        title,
+        onClick: onToggle,
+      },
+      h('span', { className: `${P}-tile-top` }, icon, h('span', { className: `${P}-tile-count` }, String(count))),
+      h('span', { className: `${P}-tile-label` }, label))
+    }
+
+    /** The heading over one day of a timeline, with how many rows it holds. */
+    function DayHead({ label, count }) {
+      return h('h3', { className: `${P}-day` }, label, h('span', { className: `${P}-day-count` }, String(count)))
+    }
+
+    // ==== side-card kit: end ======================================================
+
+    const NS = 'sessionStatus'
+    const TAB_ID = 'session-status:artifacts'
+    /** The Host projection key, and the route that serves the same view to a pane without the slot hook. */
+    const VIEW_KEY = 'sessionArtifacts'
+    const ROUTE = 'api/session-status/artifacts'
+    const POLL_MS = 2000
+    const HIDDEN_KEY = 'dsh-session-status:hidden-kinds'
+    const GROUP_KEY = 'dsh-session-status:group'
+
+    /** The extension filter's "no extension" choice; `''` already means "every extension". */
+    const NO_EXT = '\u0000'
+
+    /** Whether one row passes the extension filter. */
+    function matchesExt(item, ext) {
+      if (ext === '') return true
+      return item.ext === (ext === NO_EXT ? '' : ext)
+    }
+
+    /** The four ways a file enters the card, in the order the tiles list them. */
+    const KINDS = ['created', 'edited', 'delivered', 'linked']
+
+    /** Tile tone and glyph per kind. */
+    const KIND_TONE = { created: 'accent', edited: 'done', delivered: 'ok', linked: 'warn' }
+
+    const DICT = {
+      en: {
+        'title': 'Artifacts',
+        'description': 'Files this session created, edited, delivered, or linked',
+        'summary.one': '{count} file',
+        'summary.other': '{count} files',
+        'summary.delivered': '{count} delivered',
+        'summary.dropped': 'Oldest {count} dropped',
+        'search': 'Filter by name, folder, or description',
+        'search.clear': 'Clear the filter',
+        'filter.all': 'All',
+        'filter.noExt': 'No ext',
+        'filter.only': 'Show only this extension',
+        'filter.extensions': 'Filter by extension',
+        'filter.none': 'No file matches these filters.',
+        'filter.noneHint': 'Clear the filter box, or click a count above to bring a kind back.',
+        'group.label': 'Group by',
+        'group.ext': 'Ext',
+        'group.dir': 'Folder',
+        'group.flat': 'Recent',
+        'copy': 'Copy the path',
+        'copied': 'Copied',
+        'copyAll': 'Copy the paths shown',
+        'clear': 'Clear filters',
+        'empty.title': 'No artifacts yet',
+        'empty.hint': 'Files the agent writes, patches, delivers, or links in a reply appear here.',
+        'empty.delivered': 'A delivered file appears as soon as its turn ends.',
+        'noSession': 'Open a conversation to see the files it produced.',
+        'kind.created': 'Created',
+        'kind.edited': 'Edited',
+        'kind.delivered': 'Delivered',
+        'kind.linked': 'Linked',
+        'kind.created.hint': 'written by the agent',
+        'kind.edited.hint': 'changed after it existed',
+        'kind.delivered.hint': 'declared with present',
+        'kind.linked.hint': 'named in a reply',
+        'kind.label': 'Kinds of artifact',
+        'kind.show': 'click to show',
+        'kind.hide': 'click to hide',
+        'mark.delivered': 'delivered',
+        'mark.linked': 'linked',
+        'mark.temporary': 'temporary',
+        'row.new': 'new',
+        'row.converted': 'converted',
+        'row.counts': '{added} added, {deleted} removed',
+        'row.openAria': 'Open {name}',
+        'foot.one': '{count} artifact in this session',
+        'foot.other': '{count} artifacts in this session',
+        'foot.hidden': '{count} hidden by kind',
+        'foot.of': '{shown} of {total} shown',
+        'load.failed': 'Could not read this session’s artifacts.',
+        'time.now': 'just now',
+        'time.min': '{count} min ago',
+        'time.hour': '{count} h ago',
+        'time.day': '{count} d ago',
+      },
+      zh: {
+        'title': '产物',
+        'description': '本会话创建、修改、交付或链接的文件',
+        'summary.one': '{count} 个文件',
+        'summary.other': '{count} 个文件',
+        'summary.delivered': '{count} 个已交付',
+        'summary.dropped': '最早的 {count} 条已移出',
+        'search': '按文件名、目录或说明筛选',
+        'search.clear': '清空筛选',
+        'filter.all': '全部',
+        'filter.noExt': '无扩展名',
+        'filter.only': '只看这个扩展名',
+        'filter.extensions': '按扩展名筛选',
+        'filter.none': '没有文件符合当前筛选。',
+        'filter.noneHint': '清空搜索框，或点上面的计数恢复某一类。',
+        'group.label': '分组方式',
+        'group.ext': '扩展名',
+        'group.dir': '目录',
+        'group.flat': '最近',
+        'copy': '复制路径',
+        'copied': '已复制',
+        'copyAll': '复制列出的路径',
+        'clear': '清除筛选',
+        'empty.title': '这个会话还没有产物',
+        'empty.hint': 'agent 写入、修改、交付或在回复里链接的文件会出现在这里。',
+        'empty.delivered': '用 present 交付的文件在本轮结束后出现。',
+        'noSession': '打开一个会话，查看它产出的文件。',
+        'kind.created': '新建',
+        'kind.edited': '修改',
+        'kind.delivered': '交付',
+        'kind.linked': '链接',
+        'kind.created.hint': 'agent 写入的文件',
+        'kind.edited.hint': '已存在后被改动',
+        'kind.delivered.hint': '用 present 声明的交付',
+        'kind.linked.hint': '回复里点名的文件',
+        'kind.label': '产物类别',
+        'kind.show': '点击显示',
+        'kind.hide': '点击隐藏',
+        'mark.delivered': '已交付',
+        'mark.linked': '链接',
+        'mark.temporary': '临时',
+        'row.new': '新建',
+        'row.converted': '转换',
+        'row.counts': '新增 {added} 行，删除 {deleted} 行',
+        'row.openAria': '打开 {name}',
+        'foot.one': '本会话 {count} 个产物',
+        'foot.other': '本会话 {count} 个产物',
+        'foot.hidden': '{count} 个被类别筛选隐藏',
+        'foot.of': '显示 {shown} / {total}',
+        'load.failed': '读不到本会话的产物清单。',
+        'time.now': '刚刚',
+        'time.min': '{count} 分钟前',
+        'time.hour': '{count} 小时前',
+        'time.day': '{count} 天前',
+      },
+    }
+
+    // ---- glyphs ----------------------------------------------------------------
+
+    /** The tab's glyph: a stack of layers — a collection of things. */
+    function TabGlyph(size = 16) {
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round',
+        'aria-hidden': true,
+      },
+      h('path', { d: 'M12 2.75 21 8l-9 5.25L3 8z' }),
+      h('path', { d: 'M3 12.5 12 17.75 21 12.5' }),
+      h('path', { d: 'M3 16.75 12 22l9-5.25' }))
+    }
+
+    /** The stroke paths this card draws. */
+    const ICON = {
+      plus: 'M12 5v14M5 12h14',
+      edit: 'M4 20h4L20 8l-4-4L4 16z',
+      check: 'M4.5 12.5 9 17l10.5-10.5',
+      link: 'M10 13a4 4 0 0 0 5.7 0l2.6-2.6a4 4 0 0 0-5.7-5.7L11 6.3M14 11a4 4 0 0 0-5.7 0l-2.6 2.6a4 4 0 0 0 5.7 5.7l1.6-1.6',
+      copy: 'M9 9V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-4M5 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z',
+      search: 'M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16zM21 21l-4.3-4.3',
+      clear: 'M6 6l12 12M18 6 6 18',
+      page: 'M6 3h8l4 4v14H6zM14 3v4h4',
+    }
+
+    /** The glyph for one kind of artifact tile. */
+    const KIND_ICON = { created: ICON.plus, edited: ICON.edit, delivered: ICON.check, linked: ICON.link }
+
+    // ---- addresses -------------------------------------------------------------
+
+    /** Component-encode one path segment, keeping `:` literal for drive letters. */
+    const encodeSegment = segment => encodeURIComponent(segment).replace(/%3A/giu, ':')
+
+    /**
+     * The `dsh-resource://file/session/<id>/<path>` address of one artifact —
+     * the same grammar the rest of the Sidebar uses. An absolute path passes
+     * through, so a file outside the workspace opens as long as the session may
+     * read it.
+     * @param {string} sessionId - the session whose workspace resolves the path.
+     * @param {string} path - the artifact's absolute path.
+     * @returns {string} the resource address.
+     */
+    function fileAddress(sessionId, path) {
+      const normalized = path.replace(/\\/gu, '/').replace(/^(?:\.\/)+/u, '')
+      return `dsh-resource://file/session/${encodeSegment(sessionId ?? '')}/${normalized.split('/').map(encodeSegment).join('/')}`
+    }
+
+    // ---- data ------------------------------------------------------------------
+
+    /** POST one card route and unwrap its `{ ok, value }` envelope. */
+    async function call(route, body) {
+      const response = await fetch(route, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? {}),
+      })
+      let parsed
+      try { parsed = await response.json() } catch { throw new Error(`HTTP ${response.status}`) }
+      if (parsed?.ok !== true) throw new Error(parsed?.error?.message ?? `HTTP ${response.status}`)
+      return parsed.value
+    }
+
+    /**
+     * The artifact view of one session, polled while the pane is visible. This
+     * is the path for a pane that is not a slot body and so has no
+     * `useProjection` hook; the route serves the same projection view, so the
+     * two transports cannot disagree.
+     * @param {string|null} sessionId - the session in the pane.
+     * @param {boolean} visible - whether the pane is on screen.
+     * @returns {{ view: object|null, failed: boolean }} the view, and whether the last read failed.
+     */
+    function usePolledArtifacts(sessionId, visible) {
+      const [view, setView] = useState(null)
+      const [failed, setFailed] = useState(false)
+      const target = useRef(sessionId)
+      target.current = sessionId
+      // Another session's rows must not stand in for this one while its read is
+      // in flight.
+      useEffect(() => {
+        setView(null)
+        setFailed(false)
+      }, [sessionId])
+      useEffect(() => {
+        if (!visible || typeof sessionId !== 'string' || sessionId === '') return undefined
+        let alive = true
+        const load = async () => {
+          try {
+            const value = await call(ROUTE, { sessionId })
+            if (!alive || target.current !== sessionId) return
+            setView(value ?? null)
+            setFailed(false)
+          } catch {
+            // Say so rather than showing an empty list as if it were the truth.
+            if (alive && target.current === sessionId) setFailed(true)
+          }
+        }
+        void load()
+        const timer = setInterval(() => { void load() }, POLL_MS)
+        return () => {
+          alive = false
+          clearInterval(timer)
+        }
+      }, [sessionId, visible])
+      return { view, failed }
+    }
+
+    // ---- small helpers ---------------------------------------------------------
+
+    /** A stored one-of choice, kept across reloads: [value, choose]. */
+    function useStoredChoice(key, allowed, fallback) {
+      const [value, setValue] = useState(() => {
+        const stored = readStored(key)
+        return stored !== null && allowed.includes(stored) ? stored : fallback
+      })
+      const choose = useCallback(next => {
+        setValue(next)
+        writeStored(key, next)
+      }, [key])
+      return [value, choose]
+    }
+
+    /**
+     * A relative time in the reader's words.
+     * @param {number} time - epoch milliseconds.
+     * @param {Function} t - the bound translator.
+     * @returns {string} the label.
+     */
+    function timeAgo(time, t) {
+      const elapsed = Date.now() - time
+      if (!Number.isFinite(elapsed) || elapsed < 60_000) return t('time.now')
+      const minutes = Math.round(elapsed / 60_000)
+      if (minutes < 60) return t('time.min', { count: minutes })
+      const hours = Math.round(minutes / 60)
+      if (hours < 24) return t('time.hour', { count: hours })
+      return t('time.day', { count: Math.round(hours / 24) })
+    }
+
+    /** How one extension reads in a chip or a heading; an extensionless file is not "All". */
+    const extName = (key, t) => (key === '' ? t('filter.noExt') : `.${key}`)
+
+    /** The glyph text for one row: the extension, upper-cased and short enough to fit. */
+    function extLabel(item) {
+      if (item.ext === '') return ''
+      const label = item.ext.toUpperCase()
+      return label.length > 4 ? label.slice(0, 4) : label
+    }
+
+    /**
+     * The tone a row's glyph takes from what the file is. Kept to three words
+     * so it never collides with the sibling cards' tones, where red means
+     * failure and amber means waiting: accent for something to read, ok for
+     * something to look at, done for something to run.
+     */
+    const FAMILY_TONE = {
+      page: 'accent', pdf: 'accent', doc: 'accent', slides: 'accent', sheet: 'accent',
+      image: 'ok',
+      code: 'done', data: 'done',
+    }
+
+    /** Copy text through the clipboard API, reporting whether it landed. */
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text)
+        return true
+      } catch {
+        return false
+      }
+    }
+
+    // ---- the card --------------------------------------------------------------
+
+    /**
+     * One artifact row: its extension glyph, its name and folder, and what
+     * happened to it. Clicking the row opens the file.
+     * @param {{ item: object, open: Function, t: Function }} props - row props.
+     * @returns {import('react').ReactNode} the row.
+     */
+    function Row({ item, open, t }) {
+      const [copied, setCopied] = useState(false)
+      const timer = useRef(0)
+      useEffect(() => () => { if (timer.current !== 0) clearTimeout(timer.current) }, [])
+      const copy = useCallback(async event => {
+        event.stopPropagation()
+        if (!await copyText(item.path)) return
+        setCopied(true)
+        if (timer.current !== 0) clearTimeout(timer.current)
+        timer.current = setTimeout(() => setCopied(false), 1400)
+      }, [item.path])
+      const delivered = item.kinds.includes('delivered')
+      const linkedOnly = item.kinds.includes('linked') && !item.kinds.includes('created') && !delivered
+      const label = extLabel(item)
+      const tone = FAMILY_TONE[item.family] ?? (item.temporary ? 'warn' : 'neutral')
+      return h('li', { className: `${P}-row-wrap` },
+        h('button', {
+          type: 'button',
+          className: `${P}-row`,
+          title: item.path,
+          'aria-label': t('row.openAria', { name: item.name }),
+          onClick: () => open(item),
+        },
+        h('span', { className: `${P}-glyph`, 'data-tone': tone },
+          label === '' ? h(Icon, { size: 14, d: ICON.page }) : label),
+        h('span', { className: `${P}-row-main` },
+          h('span', { className: `${P}-row-top` },
+            delivered ? h('span', { className: `${P}-tick`, title: t('mark.delivered') }, h(Icon, { size: 12, d: ICON.check })) : null,
+            h('span', { className: `${P}-name` }, item.name),
+            item.hunks > 0
+              ? h('span', { className: `${P}-metric`, title: t('row.counts', { added: item.added, deleted: item.deleted }) },
+                item.added > 0 ? h('span', { className: `${P}-add` }, `+${item.added}`) : null,
+                item.deleted > 0 ? h('span', { className: `${P}-del` }, `−${item.deleted}`) : null)
+              : item.op === 'create' || item.op === 'convert'
+                ? h('span', { className: `${P}-metric`, 'data-fresh': 'true' }, t(item.op === 'create' ? 'row.new' : 'row.converted'))
+                : null),
+          h('span', { className: `${P}-row-sub` },
+            h('span', { className: `${P}-dir`, title: item.path }, item.dir),
+            // What is surprising about a row is a file nothing wrote: a reply
+            // merely pointed at it. Say so, so "linked" and "written" differ at
+            // a glance.
+            linkedOnly ? h('span', { className: `${P}-mark`, 'data-tone': 'warn' }, t('mark.linked')) : null,
+            item.temporary ? h('span', { className: `${P}-mark`, 'data-tone': 'warn' }, t('mark.temporary')) : null,
+            h('span', { className: `${P}-when` }, timeAgo(item.seen, t))),
+          item.description === '' ? null : h('span', { className: `${P}-desc` }, item.description))),
+        h('button', {
+          type: 'button',
+          className: `${P}-copy`,
+          'data-done': copied ? 'true' : undefined,
+          title: copied ? t('copied') : t('copy'),
+          'aria-label': copied ? t('copied') : t('copy'),
+          onClick: copy,
+        }, h(Icon, { size: 13, d: copied ? ICON.check : ICON.copy })),
+        h('span', { className: `${P}-sr-only`, role: 'status' }, copied ? t('copied') : ''))
+    }
+
+    /**
+     * The card, given a finished view.
+     * @param {{ sessionId: string|null, view: object|null, status: string, open: Function, t: Function }} props - the panel.
+     * @returns {import('react').ReactNode} the panel.
+     */
+    function Card({ sessionId, view, status, open, t }) {
+      const [hidden, toggleHidden] = useHidden(HIDDEN_KEY, KINDS)
+      const [group, setGroup] = useStoredChoice(GROUP_KEY, ['ext', 'dir', 'flat'], 'ext')
+      const [query, setQuery] = useState('')
+      const [ext, setExt] = useState('')
+      const [copiedAll, setCopiedAll] = useState(false)
+      const copyTimer = useRef(0)
+      useEffect(() => () => { if (copyTimer.current !== 0) clearTimeout(copyTimer.current) }, [])
+      // "3 min ago" is a render, not a subscription: without a slow tick a pane
+      // that receives no new artifacts keeps saying "just now" an hour later.
+      const [, tick] = useState(0)
+      useEffect(() => {
+        const timer = setInterval(() => tick(value => value + 1), 60_000)
+        return () => clearInterval(timer)
+      }, [])
+
+      const items = Array.isArray(view?.items) ? view.items : []
+      const counts = view?.counts ?? { files: 0, created: 0, edited: 0, delivered: 0, linked: 0 }
+
+      /** Every extension present, most common first, with its count. */
+      const extensions = useMemo(() => {
+        const tally = new Map()
+        for (const item of items) tally.set(item.ext, (tally.get(item.ext) ?? 0) + 1)
+        return [...tally].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      }, [items])
+
+      // A chosen extension that no longer exists (a session switch, a row that
+      // fell off) falls back to All rather than emptying the list.
+      useEffect(() => {
+        if (ext === '' || ext === NO_EXT) return
+        if (!extensions.some(([key]) => key === ext)) setExt('')
+      }, [ext, extensions])
+
+      const needle = query.trim().toLowerCase()
+      const visible = useMemo(() => items
+        .filter(item => {
+          if (!item.kinds.some(kind => !hidden.has(kind))) return false
+          if (!matchesExt(item, ext)) return false
+          if (needle === '') return true
+          return item.name.toLowerCase().includes(needle)
+            || item.dir.toLowerCase().includes(needle)
+            || item.description.toLowerCase().includes(needle)
+        })
+        .sort((a, b) => b.seq - a.seq), [items, hidden, ext, needle])
+
+      /** The visible rows under their headings, in listing order. */
+      const groups = useMemo(() => {
+        if (group === 'flat') return [{ key: '', label: '', rows: visible }]
+        const tally = new Map()
+        for (const item of visible) {
+          const key = group === 'ext' ? item.ext : item.dir
+          const bucket = tally.get(key)
+          if (bucket === undefined) tally.set(key, [item])
+          else bucket.push(item)
+        }
+        const ordered = [...tally].sort((a, b) => group === 'ext'
+          ? (b[1].length - a[1].length) || a[0].localeCompare(b[0])
+          : a[0].localeCompare(b[0]))
+        return ordered.map(([key, rows]) => ({
+          key: key === '' ? '\u0000' : key,
+          label: group === 'ext' ? extName(key, t) : key,
+          rows,
+        }))
+      }, [visible, group, t])
+
+      const filterActive = needle !== '' || ext !== '' || hidden.size > 0
+      const hiddenCount = items.length - items.filter(item => item.kinds.some(kind => !hidden.has(kind))).length
+      const dropped = view?.dropped ?? 0
+      const openItem = useCallback(item => open(fileAddress(sessionId, item.path), item.path, item.name), [open, sessionId])
+      const copyAll = useCallback(async () => {
+        if (!await copyText(visible.map(item => item.path).join('\n'))) return
+        setCopiedAll(true)
+        if (copyTimer.current !== 0) clearTimeout(copyTimer.current)
+        copyTimer.current = setTimeout(() => setCopiedAll(false), 1600)
+      }, [visible])
+      const clearFilters = useCallback(() => {
+        setQuery('')
+        setExt('')
+        for (const kind of KINDS) if (hidden.has(kind)) toggleHidden(kind)
+      }, [hidden, toggleHidden])
+
+      if (sessionId === null || sessionId === undefined) {
+        return h('div', { className: `${P}-root` },
+          h('div', { className: `${P}-empty` }, h('p', { className: `${P}-empty-title` }, t('noSession'))))
+      }
+      // "Nothing yet" is a claim about the session; until the first value
+      // arrives the card has no claim to make.
+      if (status === 'loading') {
+        return h('div', { className: `${P}-root` },
+          h('div', { className: `${P}-loading` }, t('title')),
+          h('div', { className: `${P}-skeleton`, 'aria-busy': 'true', 'aria-label': t('title') },
+            h('span'), h('span'), h('span')))
+      }
+
+      return h('div', { className: `${P}-root` },
+        h('div', { className: `${P}-header` },
+          h('span', { className: `${P}-count` },
+            t(counts.files === 1 ? 'summary.one' : 'summary.other', { count: counts.files }),
+            counts.delivered > 0 ? h('span', { className: `${P}-count-sub` }, ` · ${t('summary.delivered', { count: counts.delivered })}`) : null),
+          h(Segment, {
+            label: t('group.label'),
+            title: t('group.label'),
+            value: group,
+            onChange: setGroup,
+            options: [
+              { key: 'ext', label: t('group.ext'), title: t('group.ext') },
+              { key: 'dir', label: t('group.dir'), title: t('group.dir') },
+              { key: 'flat', label: t('group.flat'), title: t('group.flat') },
+            ],
+          }),
+          h('button', {
+            type: 'button',
+            className: `${P}-icon-button`,
+            title: copiedAll ? t('copied') : t('copyAll'),
+            'aria-label': copiedAll ? t('copied') : t('copyAll'),
+            'data-done': copiedAll ? 'true' : undefined,
+            disabled: visible.length === 0,
+            onClick: () => { void copyAll() },
+          }, h(Icon, { size: 14, d: copiedAll ? ICON.check : ICON.copy }))),
+
+        counts.files === 0 ? null : h('div', { className: `${P}-tiles`, role: 'group', 'aria-label': t('kind.label') },
+          KINDS.map(kind => h(Tile, {
+            key: kind,
+            tone: KIND_TONE[kind],
+            icon: h(Icon, { size: 12, d: KIND_ICON[kind] }),
+            count: counts[kind] ?? 0,
+            label: t(`kind.${kind}`),
+            title: `${t(`kind.${kind}.hint`)} — ${hidden.has(kind) ? t('kind.show') : t('kind.hide')}`,
+            shown: !hidden.has(kind),
+            onToggle: () => toggleHidden(kind),
+          }))),
+
+        h('div', { className: `${P}-filters` },
+          h('div', { className: `${P}-search` },
+            h(Icon, { size: 13, d: ICON.search }),
+            h('input', {
+              type: 'search',
+              value: query,
+              placeholder: t('search'),
+              'aria-label': t('search'),
+              onChange: event => setQuery(event.target.value),
+              onKeyDown: event => {
+                if (event.key !== 'Escape') return
+                event.preventDefault()
+                setQuery('')
+              },
+            }),
+            query === ''
+              ? null
+              : h('button', {
+                type: 'button',
+                className: `${P}-search-clear`,
+                title: t('search.clear'),
+                'aria-label': t('search.clear'),
+                onClick: () => setQuery(''),
+              }, h(Icon, { size: 12, d: ICON.clear }))),
+          extensions.length === 0 ? null : h('div', { className: `${P}-exts`, role: 'group', 'aria-label': t('filter.extensions') },
+            [{ key: '', label: t('filter.all'), count: items.length, all: true },
+              ...extensions.map(([key, count]) => ({ key: key === '' ? NO_EXT : key, label: extName(key, t), count, all: false }))]
+              .map(chip => h('button', {
+                key: chip.all ? '\u0001' : chip.key,
+                type: 'button',
+                className: `${P}-ext`,
+                'data-on': ext === chip.key ? 'true' : 'false',
+                'aria-pressed': ext === chip.key ? 'true' : 'false',
+                title: chip.all ? t('filter.all') : `${chip.label} · ${chip.count} — ${t('filter.only')}`,
+                onClick: () => setExt(chip.all || ext === chip.key ? '' : chip.key),
+              }, h('span', { className: `${P}-ext-name` }, chip.label),
+              h('span', { className: `${P}-ext-count` }, String(chip.count)),
+              chip.all || ext !== chip.key ? null : h(Icon, { size: 10, d: ICON.clear }))))),
+
+        h('div', { className: `${P}-body` },
+          visible.length === 0
+            ? h('div', { className: `${P}-empty` },
+              h('p', { className: `${P}-empty-title` }, filterActive ? t('filter.none') : t('empty.title')),
+              h('p', { className: `${P}-empty-hint` }, filterActive ? t('filter.noneHint') : t('empty.hint')),
+              filterActive
+                ? h('button', { type: 'button', className: `${P}-button`, onClick: clearFilters }, t('clear'))
+                : items.length === 0
+                  ? h('p', { className: `${P}-empty-hint` }, t('empty.delivered'))
+                  : null)
+            : h('div', { className: `${P}-scroll` },
+              groups.map(section => h('div', { key: section.key, className: `${P}-section` },
+                section.label === '' ? null : h(DayHead, { label: section.label, count: section.rows.length }),
+                h('ul', { className: `${P}-list` },
+                  section.rows.map(item => h(Row, { key: item.path, item, open: openItem, t }))))))),
+
+        h('div', { className: `${P}-foot` },
+          h('span', { className: `${P}-foot-text`, role: 'status' },
+            filterActive || status === 'failed'
+              ? t('foot.of', { shown: visible.length, total: counts.files })
+              : t(visible.length === 1 ? 'foot.one' : 'foot.other', { count: visible.length }),
+            status === 'failed' ? ` · ${t('load.failed')}` : '',
+            hiddenCount > 0 ? ` · ${t('foot.hidden', { count: hiddenCount })}` : '',
+            dropped > 0 ? ` · ${t('summary.dropped', { count: dropped })}` : ''),
+          filterActive ? h('button', { type: 'button', className: `${P}-link`, onClick: clearFilters }, t('clear')) : null))
+    }
+
+    // ---- styles ----------------------------------------------------------------
+
+    /** This card's own rules; every shared part comes from the kit above. */
+    const OWN_CSS = `
+.${P}-count{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--${P}-font-meta);color:var(--${P}-ink-2)}
+.${P}-count-sub{color:var(--${P}-ink-3)}
+
+.${P}-filters{flex:none;display:flex;flex-direction:column;gap:8px;padding:10px var(--${P}-gutter);border-bottom:1px solid var(--${P}-l1)}
+.${P}-loading{margin:12px var(--${P}-gutter) 0;font:var(--${P}-font-eyebrow);color:var(--${P}-ink-3)}
+.${P}-sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.${P}-search{display:flex;align-items:center;gap:6px;height:28px;padding:0 8px;border:1px solid var(--${P}-l2);border-radius:7px;background:transparent;color:var(--${P}-ink-3)}
+.${P}-search:focus-within{border-color:var(--dsw-alias-interactive-bg-hover-accent,var(--${P}-accent))}
+.${P}-search input{flex:1;min-width:0;height:100%;border:0;background:transparent;color:var(--${P}-ink);font:var(--${P}-font-meta);outline:none}
+.${P}-search input::placeholder{color:var(--${P}-ink-3)}
+.${P}-search input::-webkit-search-cancel-button{display:none}
+.${P}-search-clear{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--${P}-ink-3);cursor:pointer}
+.${P}-search-clear:hover{background:var(--${P}-hover);color:var(--${P}-ink)}
+.${P}-exts{display:flex;flex-wrap:wrap;gap:4px}
+.${P}-ext{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px;border:1px solid var(--${P}-l1);border-radius:6px;background:transparent;color:var(--${P}-ink-3);font:var(--${P}-font-micro);white-space:nowrap;cursor:pointer}
+.${P}-ext:hover{background:var(--${P}-hover);color:var(--${P}-ink-2)}
+.${P}-ext[data-on="true"]{border-color:color-mix(in srgb,var(--${P}-accent) 42%,transparent);background:color-mix(in srgb,var(--${P}-accent) 12%,transparent);color:var(--${P}-accent)}
+.${P}-ext-name{max-width:96px;overflow:hidden;text-overflow:ellipsis}
+.${P}-ext-count{font-variant-numeric:tabular-nums;opacity:.7}
+
+.${P}-section{margin:0}
+.${P}-list{list-style:none;margin:0;padding:0 0 4px}
+.${P}-row-wrap{position:relative;display:block}
+.${P}-row{display:flex;gap:9px;width:100%;padding:7px var(--${P}-gutter);padding-right:calc(var(--${P}-gutter) + 26px);border:0;background:transparent;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.${P}-row:hover{background:var(--${P}-hover)}
+.${P}-glyph{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;margin-top:1px;border:1px solid color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 30%,var(--${P}-l1));border-radius:7px;background:color-mix(in srgb,var(--${P}-tone,transparent) 9%,transparent);color:var(--${P}-tone-ink,var(--${P}-ink-3));font-family:var(--${P}-mono);font-size:9.5px;font-weight:600;letter-spacing:.02em;text-transform:uppercase}
+.${P}-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.${P}-row-top{display:flex;align-items:center;gap:5px;min-width:0}
+.${P}-tick{flex:none;display:inline-flex;color:var(--${P}-ok)}
+.${P}-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--${P}-font-small);font-weight:500;color:var(--${P}-ink)}
+.${P}-metric{flex:none;display:inline-flex;gap:5px;font:var(--${P}-font-meta);font-variant-numeric:tabular-nums;white-space:nowrap}
+.${P}-add{color:var(--${P}-ok)}
+.${P}-del{color:var(--${P}-danger)}
+.${P}-metric[data-fresh="true"]{color:var(--${P}-accent);font-size:11px}
+.${P}-row-sub{display:flex;align-items:baseline;gap:6px;min-width:0;font:var(--${P}-font-meta);color:var(--${P}-ink-3)}
+.${P}-dir{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--${P}-mono);font-size:11.5px}
+.${P}-mark{flex:none;padding:0 4px;border-radius:4px;background:color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 14%,transparent);color:var(--${P}-tone-ink,var(--${P}-ink-3));font-size:10.5px;line-height:15px}
+.${P}-when{flex:none;white-space:nowrap}
+.${P}-desc{padding-left:39px;margin-top:1px;color:var(--${P}-ink-2);font:var(--${P}-font-meta);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.${P}-copy{position:absolute;right:var(--${P}-gutter);top:6px;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--${P}-ink-3);opacity:0;pointer-events:none;cursor:pointer}
+.${P}-row-wrap:hover .${P}-copy,.${P}-copy:focus-visible,.${P}-copy[data-done="true"]{opacity:1;pointer-events:auto}
+.${P}-copy:hover{background:var(--${P}-hover);color:var(--${P}-ink)}
+.${P}-copy[data-done="true"]{color:var(--${P}-ok)}
+.${P}-link{padding:0;border:0;background:transparent;color:var(--${P}-accent);font:inherit;cursor:pointer}
+.${P}-link:hover{text-decoration:underline}
+
+@container ${P}-box (max-width:340px){
+  .${P}-glyph{display:none}
+  .${P}-desc{padding-left:0}
+  .${P}-count-sub{display:none}
+}
+/* Below this the count text has nothing left to say and the segment needs the room. */
+@container ${P}-box (max-width:316px){
+  .${P}-count{display:none}
+}
+`
+
+    const CSS = `${kitCss(KIT_CSS)}${OWN_CSS}`
+
+    // ---- registration ----------------------------------------------------------
+
+    return {
+      inject: ['slots', 'locale'],
+      apply(ctx) {
+        ctx.effect(() => ctx.locale.register(NS, DICT), 'session-status: dictionaries')
+        ctx.effect(() => {
+          const tag = document.createElement('style')
+          tag.dataset.sessionStatus = ''
+          tag.textContent = CSS
+          document.head.appendChild(tag)
+          return () => { tag.remove() }
+        }, 'session-status: styles')
+        const t = ctx.locale.bind(NS)
+
+        /** A slot body: the projection arrives as a pushed value. */
+        function PushedTab(props) {
+          const pushed = props.useProjection(VIEW_KEY)
+          const info = props.useTabInfo()
+          const open = useCallback(address => {
+            try {
+              info.tab.actions.openResource(address)
+            } catch { /* the tab closed, or no renderer claims the file */ }
+          }, [info])
+          return h(Card, {
+            sessionId: typeof props.sessionId === 'string' ? props.sessionId : null,
+            view: pushed,
+            status: pushed === undefined ? 'loading' : 'ready',
+            open,
+            t,
+          })
+        }
+
+        /** Better Sidebar's own pane: no slot hooks, so the same view is polled. */
+        function PolledTab({ scope, host, visible }) {
+          const sessionId = scope?.sessionId ?? null
+          // Better Sidebar keeps every session's tabs mounted, so an inactive
+          // pane must not poll; absent means "assume visible".
+          const { view, failed } = usePolledArtifacts(sessionId, visible !== false)
+          const open = useCallback((address, path) => {
+            try {
+              host?.betterSidebar?.openFile?.(scope, path)
+            } catch { /* the pane went away mid-click */ }
+          }, [host, scope])
+          return h(Card, {
+            sessionId,
+            view,
+            status: view !== null ? 'ready' : failed ? 'failed' : 'loading',
+            open,
+            t,
+          })
+        }
+
+        const descriptor = {
+          id: TAB_ID,
+          title: () => t('title'),
+          description: () => t('description'),
+          icon: TabGlyph,
+          order: 34,
+          single: true,
+        }
+        // Better Sidebar's side card: a tab beside Files, Tasks, and Side chat.
+        let sideCard = false
+        let dropNative = () => {}
+        ctx.inject(['betterSidebar'], scoped => {
+          sideCard = true
+          // Better Sidebar mirrors its tabs into the native sidebar itself.
+          dropNative()
+          scoped.effect(() => scoped.betterSidebar.registerTab({
+            ...descriptor,
+            component: props => h(PolledTab, { scope: props?.scope, host: scoped, visible: props?.visible }),
+          }), 'session-status: side card tab')
+          scoped.effect(() => () => { sideCard = false }, 'session-status: side card presence')
+        })
+        // Without Better Sidebar, the same view is a tab of DSH's own right sidebar.
+        // Waiting a moment lets a Better Sidebar that loads later claim the tab first.
+        ctx.inject(['sidebarRightTabs'], scoped => {
+          let disposeNative
+          const timer = setTimeout(() => {
+            if (sideCard) return
+            const disposeType = scoped.sidebarRightTabs.register({
+              id: TAB_ID,
+              kind: TAB_ID,
+              title: () => t('title'),
+              guide: [{ id: TAB_ID, order: 34, title: () => t('title'), description: () => t('description'), icon: () => TabGlyph(16) }],
+            })
+            const disposeSlot = scoped.slots.inject('sidebar.right.pane.tab', () => scoped.slots.register({ name: 'sidebar.right.pane.tab', key: TAB_ID, locale: NS },
+              props => h(PushedTab, props)))
+            disposeNative = () => {
+              disposeNative = undefined
+              try { disposeType?.() } catch { /* already gone */ }
+              try { disposeSlot?.() } catch { /* already gone */ }
+            }
+            dropNative = () => disposeNative?.()
+          }, 1500)
+          scoped.effect(() => () => {
+            clearTimeout(timer)
+            disposeNative?.()
+          }, 'session-status: native right tab')
+        })
+      },
+    }
+  },
+})
