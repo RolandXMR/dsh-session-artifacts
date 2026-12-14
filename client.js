@@ -892,7 +892,7 @@ window.__ModuleLoader__.load({
 .${P}-dir{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--${P}-mono);font-size:11.5px}
 .${P}-mark{flex:none;padding:0 4px;border-radius:4px;background:color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 14%,transparent);color:var(--${P}-tone-ink,var(--${P}-ink-3));font-size:10.5px;line-height:15px}
 .${P}-when{flex:none;white-space:nowrap}
-.${P}-desc{padding-left:39px;margin-top:1px;color:var(--${P}-ink-2);font:var(--${P}-font-meta);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.${P}-desc{margin-top:1px;color:var(--${P}-ink-2);font:var(--${P}-font-meta);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .${P}-copy{position:absolute;right:var(--${P}-gutter);top:6px;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--${P}-ink-3);opacity:0;pointer-events:none;cursor:pointer}
 .${P}-row-wrap:hover .${P}-copy,.${P}-copy:focus-visible,.${P}-copy[data-done="true"]{opacity:1;pointer-events:auto}
 .${P}-copy:hover{background:var(--${P}-hover);color:var(--${P}-ink)}
@@ -902,7 +902,6 @@ window.__ModuleLoader__.load({
 
 @container ${P}-box (max-width:340px){
   .${P}-glyph{display:none}
-  .${P}-desc{padding-left:0}
   .${P}-count-sub{display:none}
 }
 /* Below this the count text has nothing left to say and the segment needs the room. */
