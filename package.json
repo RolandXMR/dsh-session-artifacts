@@ -1,12 +1,12 @@
 {
-  "name": "dsh-session-status",
-  "version": "0.1.0",
+  "name": "dsh-session-artifacts",
+  "version": "1.0.0",
   "description": "An Artifacts side card for DeepSeek Harness: every file this session created, edited, delivered, or linked — write and edit results, apply_patch, present deliveries, and the files a reply links or shows — grouped by extension, filterable, and one click from opening in the document preview.",
   "license": "MIT",
   "author": "RolandXMR",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/RolandXMR/dsh-session-status.git"
+    "url": "git+https://github.com/RolandXMR/dsh-session-artifacts.git"
   },
   "keywords": [
     "dsh",

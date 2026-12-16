@@ -113,7 +113,7 @@ test('the route serves the same view for a live session and null otherwise', asy
   }
   const { ctx, routes } = hostContext({ live: new Map([['s1', session]]) })
   await apply(ctx, {})
-  const route = routes.get('/api/session-status/artifacts')
+  const route = routes.get('/api/session-artifacts/artifacts')
   assert.equal(route.methods[0], 'POST')
   assert.equal(route.requestBody, 'buffered')
   const answer = async body => {

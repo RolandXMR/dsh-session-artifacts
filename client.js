@@ -1,5 +1,5 @@
 /**
- * dsh-session-status — browser half: the Artifacts side card.
+ * dsh-session-artifacts — browser half: the Artifacts side card.
  *
  * A tab in the right sidebar (Better Sidebar's side card when it is installed,
  * DSH's own right sidebar otherwise) listing every file this session produced:
@@ -19,114 +19,128 @@
  * It is built from the same kit as the Memory and Sessions cards, so the three
  * read as one family.
  *
- * Plain React without JSX, so the bundle needs no build step; every colour is
- * a --dsw-* theme token and the type follows DSH's own font.
+ * Plain React without JSX, so the bundle needs no build step. Surfaces and
+ * semantic colours follow DSH; the artwork has its own light/dark identity.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-session-status',
+  id: 'dsh-session-artifacts',
   factory(require) {
     const React = require('react')
     const h = React.createElement
     const { useState, useEffect, useMemo, useCallback, useRef } = React
 
     /** This card's prefix for class names and custom properties. */
-    const P = 'dss'
+    const P = 'dsa'
 
     // ==== side-card kit: begin ====================================================
     //
-    // The look the Memory card (dsh-session-memory) and the Sessions card
-    // (dsh-session-handoff) share: one type scale, one set of colours, and the
-    // parts both cards are built from — the header with its view tabs, icon
-    // buttons, segments, count tiles, the day-grouped timeline, chips, quotes,
-    // the foot strip, buttons, and the empty and loading states.
+    // Shared by Artifacts (dsh-session-artifacts), Sessions (dsh-session-handoff),
+    // and Memory (dsh-session-memory): one type scale, softly tinted blocks, controls,
+    // activity timeline, and accessible selected/focus/reduced-motion states.
     //
-    // This block is the same text in both plugins, byte for byte. Change it in
-    // both, or the two cards drift apart again. It is copied rather than
-    // imported because each plugin ships one browser file with no build step
-    // and must work without the other installed.
+    // Keep this entire marked block byte-identical in all three plugins. It is
+    // copied, not imported, so each ships one browser file without a build step
+    // and works independently. kit- names take the local prefix P at runtime.
     //
-    // Class names and custom properties are written `kit-…` here and take the
-    // card's own prefix (P) when the stylesheet is built, so the two cards
-    // never touch each other's rules. A part is coloured by `data-tone`:
-    // accent, done, ok, warn, danger, or neutral.
-    //
-    // Type: body 14 for text that is read (a note), small 13 for the card's
-    // own words, meta 12 for times and counts, micro 11 for fine print.
+    // Identity uses --kit-brand; data-tone is reserved for semantic states:
+    // accent, done, ok, warn, danger, neutral. Fine print remains compact only
+    // where geometry requires it; normal metadata is 12px and body copy 13–14px.
 
     const KIT_CSS = `
-:where(.kit-root,.kit-float){--kit-family:var(--dsw-font-family,system-ui,sans-serif);--kit-mono:var(--ds-font-family-code,ui-monospace,monospace);--kit-font-body:400 14px/20px var(--kit-family);--kit-font-strong:600 14px/20px var(--kit-family);--kit-font-small:400 13px/20px var(--kit-family);--kit-font-meta:400 12px/18px var(--kit-family);--kit-font-micro:400 11px/14px var(--kit-family);--kit-font-eyebrow:600 12px/16px var(--kit-family);--kit-ink:var(--dsw-alias-label-primary,currentColor);--kit-ink-2:var(--dsw-alias-label-secondary,color-mix(in srgb,currentColor 70%,transparent));--kit-ink-3:var(--dsw-alias-label-tertiary,color-mix(in srgb,currentColor 48%,transparent));--kit-accent:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary,#3b82f6));--kit-done:var(--dsw-alias-state-done-primary,var(--dsw-alias-button-info-fill,#6b5cff));--kit-ok:var(--dsw-alias-state-success-primary,#1f9d55);--kit-warn:var(--dsw-alias-state-warn-primary,#d99a06);--kit-warn-ink:var(--dsw-alias-state-warn-label,var(--kit-warn));--kit-danger:var(--dsw-alias-state-error-primary,#d33);--kit-l1:var(--dsw-alias-border-l1,rgba(127,127,127,.12));--kit-l2:var(--dsw-alias-border-l2,rgba(127,127,127,.2));--kit-base:var(--dsw-alias-bg-base,#fff);--kit-layer:var(--dsw-alias-bg-layer-1,#fff);--kit-hover:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.1));--kit-gutter:16px;color:var(--kit-ink);font:var(--kit-font-small);-webkit-font-smoothing:antialiased}
+:where(.kit-root,.kit-float){
+  --kit-family:var(--dsw-font-family,system-ui,sans-serif);
+  --kit-mono:var(--ds-font-family-code,ui-monospace,monospace);
+  --kit-font-body:400 14px/22px var(--kit-family);
+  --kit-font-strong:600 14px/20px var(--kit-family);
+  --kit-font-small:400 13px/20px var(--kit-family);
+  --kit-font-meta:400 12px/18px var(--kit-family);
+  --kit-font-micro:400 11px/14px var(--kit-family);
+  --kit-font-eyebrow:600 12px/18px var(--kit-family);
+  --kit-ink:var(--dsw-alias-label-primary,#20242c);
+  --kit-ink-2:var(--dsw-alias-label-secondary,#525b68);
+  --kit-ink-3:color-mix(in srgb,var(--dsw-alias-label-tertiary,#737b87) 70%,var(--kit-ink-2));
+  --kit-accent:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary,#3b82f6));
+  --kit-done:var(--dsw-alias-state-done-primary,var(--dsw-alias-button-info-fill,#6b5cff));
+  --kit-ok:var(--dsw-alias-state-success-primary,#1f9d55);
+  --kit-warn:var(--dsw-alias-state-warn-primary,#d99a06);
+  --kit-warn-ink:var(--dsw-alias-state-warn-label,color-mix(in srgb,var(--kit-warn) 65%,var(--kit-ink)));
+  --kit-danger:var(--dsw-alias-state-error-primary,#d33);
+  --kit-l1:var(--dsw-alias-border-l1,rgba(127,127,127,.12));
+  --kit-l2:var(--dsw-alias-border-l2,rgba(127,127,127,.2));
+  --kit-base:var(--dsw-alias-bg-base,#fff);
+  --kit-layer:var(--dsw-alias-bg-layer-1,#fff);
+  --kit-hover:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.1));
+  --kit-surface:color-mix(in srgb,var(--kit-ink) 3%,var(--kit-base));
+  --kit-radius:10px;--kit-control-radius:8px;--kit-gutter:16px;
+  color:var(--kit-ink);font:var(--kit-font-small);-webkit-font-smoothing:antialiased
+}
 :where(.kit-root,.kit-float) :where(*,*::before,*::after){box-sizing:border-box}
-/* One element of specificity: enough to beat a page-wide rule for buttons, and
-   still under every class below. */
+/* Keep resets below the specificity of the individual components. */
 :where(.kit-root,.kit-float) :is(button,input,textarea){font:inherit;color:inherit}
-:where(.kit-root,.kit-float) :focus-visible{outline:2px solid var(--dsw-alias-interactive-bg-hover-accent,var(--kit-accent));outline-offset:-1px}
-:where(.kit-root,.kit-float) [data-tone="accent"]{--kit-tone:var(--kit-accent);--kit-tone-ink:var(--kit-accent)}
-:where(.kit-root,.kit-float) [data-tone="done"]{--kit-tone:var(--kit-done);--kit-tone-ink:var(--kit-done)}
-:where(.kit-root,.kit-float) [data-tone="ok"]{--kit-tone:var(--kit-ok);--kit-tone-ink:var(--kit-ok)}
+:where(.kit-root,.kit-float) :focus-visible{outline:2px solid var(--kit-accent);outline-offset:-2px}
+:where(.kit-root,.kit-float) [data-tone="accent"]{--kit-tone:var(--kit-accent);--kit-tone-ink:color-mix(in srgb,var(--kit-accent) 82%,var(--kit-ink))}
+:where(.kit-root,.kit-float) [data-tone="done"]{--kit-tone:var(--kit-done);--kit-tone-ink:color-mix(in srgb,var(--kit-done) 82%,var(--kit-ink))}
+:where(.kit-root,.kit-float) [data-tone="ok"]{--kit-tone:var(--kit-ok);--kit-tone-ink:color-mix(in srgb,var(--kit-ok) 82%,var(--kit-ink))}
 :where(.kit-root,.kit-float) [data-tone="warn"]{--kit-tone:var(--kit-warn);--kit-tone-ink:var(--kit-warn-ink)}
-:where(.kit-root,.kit-float) [data-tone="danger"]{--kit-tone:var(--kit-danger);--kit-tone-ink:var(--kit-danger)}
+:where(.kit-root,.kit-float) [data-tone="danger"]{--kit-tone:var(--kit-danger);--kit-tone-ink:color-mix(in srgb,var(--kit-danger) 82%,var(--kit-ink))}
 :where(.kit-root,.kit-float) [data-tone="neutral"]{--kit-tone:var(--kit-ink-3);--kit-tone-ink:var(--kit-ink-2)}
 .kit-root{flex:1;min-width:0;min-height:0;height:100%;display:flex;flex-direction:column;overflow:hidden;container-type:inline-size;container-name:kit-box}
 .kit-icon{flex:none;display:block}
-.kit-mono{font-family:var(--kit-mono);font-size:11.5px;overflow-wrap:anywhere}
+.kit-mono{font-family:var(--kit-mono);font-size:12px;overflow-wrap:anywhere}
 .kit-faint{margin:0;color:var(--kit-ink-3);font:var(--kit-font-meta)}
 .kit-eyebrow{font:var(--kit-font-eyebrow);color:var(--kit-ink-2)}
 .kit-pulse{flex:none;width:5px;height:5px;border-radius:50%;background:currentColor;animation:kit-pulse 1.4s ease-in-out infinite}
 
-/* the header: the view tabs, one line of status, the card's actions */
-.kit-header{flex:none;display:flex;align-items:center;gap:6px;height:40px;padding:0 8px 0 var(--kit-gutter);border-bottom:1px solid var(--kit-l1)}
-.kit-views{flex:none;align-self:stretch;display:flex;gap:16px;margin-right:8px}
-.kit-views button{position:relative;display:inline-flex;align-items:center;gap:5px;padding:0;border:0;background:transparent;color:var(--kit-ink-3);font:var(--kit-font-small);font-weight:500;white-space:nowrap;cursor:pointer}
+/* A calm, consistent toolbar; identity colour is separate from status colour. */
+.kit-header{flex:none;display:flex;align-items:center;gap:8px;height:48px;padding:0 10px 0 var(--kit-gutter);border-bottom:1px solid var(--kit-l1);background:var(--kit-surface)}
+.kit-views{flex:none;align-self:stretch;display:flex;gap:16px;margin-right:4px}
+.kit-views button{position:relative;display:inline-flex;align-items:center;gap:5px;padding:0;border:0;background:transparent;color:var(--kit-ink-2);font:var(--kit-font-small);font-weight:500;white-space:nowrap;cursor:pointer}
 .kit-views button:hover{color:var(--kit-ink)}
-.kit-views button[aria-selected="true"]{color:var(--kit-ink)}
-.kit-views button[aria-selected="true"]::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px 2px 0 0;background:var(--kit-ink)}
-.kit-badge{min-width:18px;height:16px;padding:0 5px;border-radius:8px;background:var(--kit-hover);color:var(--kit-ink-2);font:var(--kit-font-micro);line-height:16px;text-align:center;font-variant-numeric:tabular-nums}
-.kit-new-dot{position:absolute;top:9px;right:-8px;width:6px;height:6px;border-radius:50%;background:var(--kit-accent)}
+.kit-views button[aria-selected="true"]{color:var(--kit-ink);font-weight:600}
+.kit-views button[aria-selected="true"]::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:var(--kit-brand,var(--kit-accent))}
+.kit-badge{min-width:18px;height:18px;padding:0 5px;border-radius:5px;background:var(--kit-hover);color:var(--kit-ink-2);font:var(--kit-font-micro);line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
+.kit-new-dot{position:absolute;top:10px;right:-7px;width:5px;height:5px;border-radius:50%;background:var(--kit-accent)}
 .kit-summary{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font:var(--kit-font-meta);color:var(--kit-ink-3)}
 .kit-summary[data-tone],.kit-summary [data-tone]{color:var(--kit-tone-ink)}
-.kit-icon-button{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--kit-ink-2);cursor:pointer}
+.kit-icon-button{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:0;border-radius:var(--kit-control-radius);background:transparent;color:var(--kit-ink-2);cursor:pointer}
 .kit-icon-button:hover:not(:disabled){background:var(--kit-hover);color:var(--kit-ink)}
 .kit-icon-button:disabled{opacity:.4;cursor:default}
-.kit-icon-button[data-size="small"]{width:22px;height:22px;border-radius:5px}
+.kit-icon-button[data-size="small"]{width:24px;height:24px;border-radius:6px}
 .kit-icon-button[data-spin="true"] svg{animation:kit-spin .8s linear infinite}
 .kit-icon-button[data-done="true"]{color:var(--kit-ok)}
 .kit-icon-button[aria-expanded="true"]{background:var(--kit-hover);color:var(--kit-ink)}
 
-/* an either-or control; the words stay on one line */
-.kit-segment{flex:none;display:inline-flex;gap:1px;padding:1px;border:1px solid var(--kit-l2);border-radius:7px}
-.kit-segment button{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border:0;border-radius:5px;background:transparent;color:var(--kit-ink-3);font:var(--kit-font-meta);white-space:nowrap;cursor:pointer}
+/* Compact controls share one surface and retain explicit selected states. */
+.kit-segment{flex:none;display:inline-flex;gap:2px;padding:2px;border:1px solid var(--kit-l1);border-radius:var(--kit-control-radius);background:var(--kit-surface)}
+.kit-segment button{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border:0;border-radius:5px;background:transparent;color:var(--kit-ink-2);font:var(--kit-font-meta);white-space:nowrap;cursor:pointer}
 .kit-segment button:hover:not(:disabled){color:var(--kit-ink)}
-.kit-segment button[aria-pressed="true"]{background:var(--kit-hover);color:var(--kit-ink);font-weight:500}
+.kit-segment button[aria-pressed="true"]{background:var(--kit-layer);color:var(--kit-ink);font-weight:600;box-shadow:0 1px 3px color-mix(in srgb,var(--kit-ink) 10%,transparent)}
 .kit-segment button:disabled{opacity:.45;cursor:default}
+.kit-banner{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px var(--kit-gutter) 0;color:var(--kit-ink-3);font:var(--kit-font-meta)}
+.kit-banner[data-tone]{padding:10px 12px;border:1px solid color-mix(in srgb,var(--kit-tone) 20%,var(--kit-l1));border-radius:var(--kit-radius);background:color-mix(in srgb,var(--kit-tone) 6%,transparent);color:var(--kit-tone-ink);font:var(--kit-font-small)}
 
-/* a line of news under the header; a tone makes it a box */
-.kit-banner{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px var(--kit-gutter) 0;color:var(--kit-ink-3);font:var(--kit-font-meta)}
-.kit-banner[data-tone]{padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--kit-tone) 8%,transparent);color:var(--kit-tone-ink);font:var(--kit-font-small)}
-
-/* the body scrolls, unless a view pins its own parts and scrolls one of them */
+/* The body scrolls; a view can instead pin its own toolbar and scroll a child. */
 .kit-body{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .kit-body[data-pinned="true"]{overflow:hidden}
 .kit-scroll{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding-bottom:20px;scrollbar-width:thin}
 .kit-scroll>*{flex:none}
 .kit-scroll>.kit-empty{flex:1}
-.kit-foot{flex:none;display:flex;align-items:center;gap:8px;min-height:40px;padding:6px var(--kit-gutter);border-top:1px solid var(--kit-l1);color:var(--kit-ink-3);font:var(--kit-font-meta)}
+.kit-foot{flex:none;display:flex;align-items:center;gap:8px;min-height:42px;padding:8px var(--kit-gutter);border-top:1px solid var(--kit-l1);background:var(--kit-surface);color:var(--kit-ink-3);font:var(--kit-font-meta)}
 .kit-foot-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/* nothing to show, and not yet loaded */
-.kit-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:32px 24px;text-align:center;color:var(--kit-ink-3)}
+/* Empty and loading states use the same rhythm as real content. */
+.kit-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:32px 24px;text-align:center;color:var(--kit-ink-3)}
 .kit-empty p{margin:0;max-width:300px}
-.kit-empty-title{color:var(--kit-ink-2);font-weight:500}
+.kit-empty-title{color:var(--kit-ink);font:var(--kit-font-strong)}
 .kit-empty-hint{font:var(--kit-font-meta)}
-.kit-blank{margin:0;padding:12px 14px;border:1px dashed var(--kit-l2);border-radius:8px;color:var(--kit-ink-3)}
-.kit-skeleton{display:flex;flex-direction:column;gap:8px;padding:14px var(--kit-gutter)}
-.kit-skeleton span{height:56px;border-radius:8px;background:linear-gradient(90deg,var(--kit-l1),var(--kit-l2),var(--kit-l1));background-size:200% 100%;animation:kit-shimmer 1.2s ease-in-out infinite}
-
-/* buttons */
-.kit-button{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:26px;padding:0 10px;border:1px solid var(--kit-l2);border-radius:6px;background:transparent;font-weight:500;white-space:nowrap;cursor:pointer}
+.kit-blank{margin:0;padding:12px 14px;border:1px dashed var(--kit-l2);border-radius:var(--kit-radius);background:var(--kit-surface);color:var(--kit-ink-3)}
+.kit-skeleton{display:flex;flex-direction:column;gap:10px;padding:16px var(--kit-gutter)}
+.kit-skeleton span{height:60px;border-radius:var(--kit-radius);background:linear-gradient(90deg,var(--kit-l1),var(--kit-l2),var(--kit-l1));background-size:200% 100%;animation:kit-shimmer 1.2s ease-in-out infinite}
+.kit-button{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 11px;border:1px solid var(--kit-l2);border-radius:var(--kit-control-radius);background:transparent;font-weight:500;white-space:nowrap;cursor:pointer}
 .kit-button:hover:not(:disabled){background:var(--kit-hover)}
 .kit-button[aria-expanded="true"]{background:var(--kit-hover)}
 .kit-button:disabled{opacity:.45;cursor:default}
-.kit-button[data-size="small"]{height:24px;padding:0 8px;font-weight:400}
+.kit-button[data-size="small"]{height:26px;padding:0 8px;font-weight:400}
 .kit-button[data-kind="primary"]{border-color:transparent;background:var(--dsw-alias-button-primary-fill,var(--kit-ink));color:var(--kit-base)}
 .kit-button[data-kind="danger"]{border-color:transparent;background:var(--kit-danger);color:#fff}
 .kit-button[data-kind="primary"]:hover:not(:disabled),.kit-button[data-kind="danger"]:hover:not(:disabled){opacity:.9}
@@ -134,51 +148,52 @@ window.__ModuleLoader__.load({
 .kit-button[data-kind="danger"]:hover:not(:disabled){background:var(--kit-danger)}
 .kit-button[data-kind="warning"]{border-color:color-mix(in srgb,var(--kit-danger) 30%,transparent);color:var(--kit-danger)}
 
-/* count tiles: one per kind of activity; a click hides or shows that kind */
-.kit-tiles{flex:none;display:flex;align-items:stretch;gap:5px;padding:12px var(--kit-gutter);border-bottom:1px solid var(--kit-l1)}
-.kit-tile{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 7px 7px;border:1px solid color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 34%,var(--kit-l1));border-radius:8px;background:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 9%,transparent);text-align:left;cursor:pointer;transition:background .12s ease,border-color .12s ease,opacity .12s ease}
-.kit-tile:hover{background:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 16%,transparent)}
-.kit-tile-top{display:flex;align-items:center;gap:5px;min-width:0}
+/* Count tiles retain their semantic colour: a pale fill and a stronger edge. */
+.kit-tiles{flex:none;display:flex;align-items:stretch;gap:6px;padding:14px var(--kit-gutter);border-bottom:1px solid var(--kit-l1)}
+.kit-tile{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:8px;border:1px solid color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 45%,var(--kit-base));border-radius:var(--kit-radius);background:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 5%,var(--kit-base));text-align:left;cursor:pointer;transition:background .12s ease,border-color .12s ease}
+.kit-tile:hover{background:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 8%,var(--kit-base));border-color:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 60%,var(--kit-base))}
+.kit-tile-top{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}
 .kit-tile-top svg{flex:none;color:var(--kit-tone-ink,var(--kit-ink-3))}
-.kit-tile-count{font:var(--kit-font-strong);font-variant-numeric:tabular-nums;color:var(--kit-ink)}
-.kit-tile-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--kit-font-micro);color:var(--kit-ink-2)}
-.kit-tile[data-off="true"]{border-color:var(--kit-l1);background:transparent}
-.kit-tile[data-off="true"] svg{opacity:.4}
-.kit-tile[data-off="true"] :is(.kit-tile-count,.kit-tile-label){color:var(--kit-ink-3);text-decoration:line-through;text-decoration-color:color-mix(in srgb,currentColor 50%,transparent)}
-.kit-tile[data-empty="true"]{opacity:.5}
+.kit-tile-count{min-width:0;overflow:hidden;text-overflow:ellipsis;font:600 16px/20px var(--kit-family);font-variant-numeric:tabular-nums;color:var(--kit-ink)}
+.kit-tile-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 11.5px/16px var(--kit-family);color:var(--kit-ink-2)}
+.kit-tile[data-off="true"]{border-color:var(--kit-l2);border-style:dashed;background:transparent}
+.kit-tile[data-off="true"] svg{color:var(--kit-ink-3)}
+.kit-tile[data-off="true"] .kit-tile-count{color:var(--kit-ink-3)}
+.kit-tile[data-off="true"] .kit-tile-label{color:var(--kit-ink-3);text-decoration:line-through;text-decoration-color:currentColor}
+.kit-tile[data-empty="true"] .kit-tile-count{color:var(--kit-ink-3)}
 
-/* the timeline: a sticky heading per day; each row a glyph in its tone, one
-   sentence with the time at its right, then chips and a quote */
-.kit-day{position:sticky;top:0;z-index:1;display:flex;align-items:baseline;gap:6px;margin:0;padding:12px var(--kit-gutter) 8px;background:var(--kit-base);font:var(--kit-font-eyebrow);color:var(--kit-ink-2)}
+/* Sticky day headings, a quiet rail, readable event text and metadata. */
+.kit-day{position:sticky;top:0;z-index:1;display:flex;align-items:baseline;gap:8px;margin:0;padding:14px var(--kit-gutter) 10px;background:var(--kit-base);font:var(--kit-font-eyebrow);color:var(--kit-ink-2)}
 .kit-day-count{font-weight:400;font-variant-numeric:tabular-nums;color:var(--kit-ink-3)}
-.kit-timeline{list-style:none;margin:0;padding:2px var(--kit-gutter) 4px}
-.kit-timeline>li{position:relative;display:flex;gap:10px;padding:0 0 16px}
-.kit-timeline>li:not(:last-child)::before{content:'';position:absolute;left:11.5px;top:28px;bottom:4px;width:1px;background:var(--kit-l1)}
+.kit-timeline{list-style:none;margin:0;padding:2px var(--kit-gutter) 6px}
+.kit-timeline>li{position:relative;display:flex;gap:10px;padding:0 0 20px}
+.kit-timeline>li:not(:last-child)::before{content:'';position:absolute;left:12.5px;top:30px;bottom:5px;width:1px;background:var(--kit-l1)}
 .kit-timeline>li[data-fresh="true"]{animation:kit-drop .38s cubic-bezier(.2,.9,.25,1.04) backwards}
-.kit-tl-icon{flex:none;display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;border:1px solid color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 36%,var(--kit-l1));background:color-mix(in srgb,var(--kit-tone,transparent) 8%,var(--kit-base));color:var(--kit-tone-ink,var(--kit-ink-3))}
+.kit-tl-icon{flex:none;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;border:1px solid color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 20%,var(--kit-l1));background:color-mix(in srgb,var(--kit-tone,transparent) 6%,var(--kit-base));color:var(--kit-tone-ink,var(--kit-ink-3))}
 .kit-tl-main{flex:1;min-width:0;padding-top:2px}
 .kit-tl-text{color:var(--kit-ink-2);overflow-wrap:anywhere}
 .kit-tl-text::after{content:'';display:table;clear:both}
 .kit-tl-time{float:right;margin-left:10px;font:var(--kit-font-meta);line-height:20px;font-variant-numeric:tabular-nums;color:var(--kit-ink-3);white-space:nowrap}
 .kit-tl-name{font-weight:600;color:var(--kit-ink)}
-.kit-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
-.kit-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;height:20px;padding:0 7px;border:1px solid var(--kit-l2);border-radius:5px;color:var(--kit-ink-2);font:var(--kit-font-meta);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kit-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.kit-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;height:22px;padding:0 7px;border:1px solid var(--kit-l1);border-radius:6px;background:var(--kit-surface);color:var(--kit-ink-2);font:var(--kit-font-meta);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kit-chip.kit-mono{font-family:var(--kit-mono);font-size:11.5px}
-.kit-chip[data-tone]{border-color:color-mix(in srgb,var(--kit-tone) 40%,transparent);color:var(--kit-tone-ink)}
-.kit-chip[data-fill="true"]{background:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 10%,transparent)}
+.kit-chip[data-tone]{border-color:color-mix(in srgb,var(--kit-tone) 25%,var(--kit-l1));color:var(--kit-tone-ink)}
+.kit-chip[data-fill="true"]{background:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 7%,transparent)}
 .kit-chip[data-dashed="true"]{border-style:dashed}
-.kit-quote{margin-top:6px;padding-left:10px;border-left:2px solid color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 45%,transparent);color:var(--kit-ink-2);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.kit-quote{margin-top:8px;padding:0 9px;border-left:2px solid color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 35%,var(--kit-l1));border-radius:0 6px 6px 0;background:var(--kit-surface);color:var(--kit-ink-2);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 
-/* a narrow card keeps the numbers and drops the words */
-@container kit-box (max-width:340px){.kit-tiles{gap:4px}.kit-tile{align-items:center;padding:6px 4px}.kit-tile-label{display:none}}
-@container kit-box (max-width:300px){.kit-summary{visibility:hidden}}
-
+/* Keep labels at ordinary sidebar widths; only the tightest layout drops them. */
+@container kit-box (max-width:340px){.kit-tiles{gap:4px}.kit-tile{padding:7px 5px}.kit-tile-top{gap:4px}.kit-tile-label{font-size:11px}}
+@container kit-box (max-width:280px){.kit-tile{align-items:center}.kit-tile-label{display:none}.kit-header{gap:5px}.kit-views{gap:12px}}
+@container kit-box (max-width:300px){.kit-header .kit-summary{display:none}}
+@media (hover:none){.kit-icon-button{min-width:30px;min-height:30px}}
 @keyframes kit-spin{to{transform:rotate(360deg)}}
 @keyframes kit-pulse{0%,100%{opacity:1}50%{opacity:.35}}
 @keyframes kit-shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
 @keyframes kit-rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @keyframes kit-drop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
-/* Motion is decoration: every state it draws is also written in words and colour. */
+/* Motion is decoration: every state is also written in words. */
 @media (prefers-reduced-motion: reduce){
   :where(.kit-root,.kit-float),:where(.kit-root,.kit-float) :where(*,*::before,*::after){animation:none!important;transition:none!important}
 }
@@ -248,7 +263,7 @@ window.__ModuleLoader__.load({
         }, option.icon ?? null, option.label)))
     }
 
-    /** One kind of activity as a tinted tile: its glyph, its count, its name. A click hides or shows the kind. */
+    /** One kind of activity as a neutral tile: its glyph, its count, its name. A click hides or shows the kind. */
     function Tile({ tone, icon, count, label, title, shown, onToggle }) {
       return h('button', {
         type: 'button',
@@ -271,15 +286,15 @@ window.__ModuleLoader__.load({
 
     // ==== side-card kit: end ======================================================
 
-    const NS = 'sessionStatus'
-    const TAB_ID = 'session-status:artifacts'
+    const NS = 'sessionArtifacts'
+    const TAB_ID = 'session-artifacts:artifacts'
     /** The Host projection key, and the route that serves the same view to a pane without the slot hook. */
     const VIEW_KEY = 'sessionArtifacts'
-    const ROUTE = 'api/session-status/artifacts'
+    const ROUTE = 'api/session-artifacts/artifacts'
     const POLL_MS = 2000
-    const HIDDEN_KEY = 'dsh-session-status:hidden-kinds'
-    const GROUP_KEY = 'dsh-session-status:group'
-    const MISSING_KEY = 'dsh-session-status:hide-missing'
+    const HIDDEN_KEY = 'dsh-session-artifacts:hidden-kinds'
+    const GROUP_KEY = 'dsh-session-artifacts:group'
+    const MISSING_KEY = 'dsh-session-artifacts:hide-missing'
 
     /** The extension filter's "no extension" choice; `''` already means "every extension". */
     const NO_EXT = '\u0000'
@@ -417,22 +432,16 @@ window.__ModuleLoader__.load({
 
     // ---- glyphs ----------------------------------------------------------------
 
-    /**
-     * The tab's glyph: a package. The card's job is to hand the session's
-     * output over, and a box says that where a stack of diamonds only said
-     * "collections". Amber is the plugin's own hue, mixed with the host's ink
-     * so the glyph still dims with an inactive tab.
-     */
-    function TabGlyph(size = 16) {
+    /** A copper package; the same silhouette and stroke weight as the bundle icon. */
+    function TabGlyph(size) {
+      const s = typeof size === 'number' ? size : 16
       return h('svg', {
-        width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
-        stroke: 'color-mix(in srgb, #F5A524 72%, currentColor)',
-        strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round',
+        className: 'dsa-tab-glyph', width: s, height: s, viewBox: '0 0 24 24', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round',
         'aria-hidden': true,
       },
-      h('path', { d: 'M12 2.9 21 8v8.1L12 21.1 3 16.1V8z' }),
-      h('path', { d: 'M3 8 12 13.1 21 8' }),
-      h('path', { d: 'M12 13.1v8' }))
+      h('path', { d: 'M12 2.8 20.5 7.6v8.8L12 21.2 3.5 16.4V7.6Z', fill: 'currentColor', fillOpacity: .08 }),
+      h('path', { d: 'M3.5 7.6 12 12.4l8.5-4.8M12 12.4v8.8' }))
     }
 
     /** The stroke paths this card draws. */
@@ -895,64 +904,71 @@ window.__ModuleLoader__.load({
 
     /** This card's own rules; every shared part comes from the kit above. */
     const OWN_CSS = `
+/* Copper identity; semantic colours still come from the host theme. */
+.${P}-root{--${P}-brand:var(--${P}-logo,#a65b3f)}
+[data-ds-dark-theme] .${P}-root{--${P}-brand:var(--${P}-logo-dark,#e3ad91)}
+.${P}-tab-glyph{display:block;color:var(--${P}-logo,#a65b3f)}
+[data-ds-dark-theme] .${P}-tab-glyph{color:var(--${P}-logo-dark,#e3ad91)}
 .${P}-count{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--${P}-font-meta);color:var(--${P}-ink-2)}
 .${P}-count-sub{color:var(--${P}-ink-3)}
 
-.${P}-filters{flex:none;display:flex;flex-direction:column;gap:8px;padding:10px var(--${P}-gutter);border-bottom:1px solid var(--${P}-l1)}
+.${P}-filters{flex:none;display:flex;flex-direction:column;gap:10px;padding:12px var(--${P}-gutter);border-bottom:1px solid var(--${P}-l1)}
 .${P}-loading{margin:12px var(--${P}-gutter) 0;font:var(--${P}-font-eyebrow);color:var(--${P}-ink-3)}
 .${P}-sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-.${P}-search{display:flex;align-items:center;gap:6px;height:28px;padding:0 8px;border:1px solid var(--${P}-l2);border-radius:7px;background:transparent;color:var(--${P}-ink-3)}
-.${P}-search:focus-within{border-color:var(--dsw-alias-interactive-bg-hover-accent,var(--${P}-accent))}
-.${P}-search input{flex:1;min-width:0;height:100%;border:0;background:transparent;color:var(--${P}-ink);font:var(--${P}-font-meta);outline:none}
-.${P}-search input::placeholder{color:var(--${P}-ink-3)}
+.${P}-search{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border:1px solid var(--${P}-l2);border-radius:var(--${P}-control-radius);background:var(--${P}-surface);color:var(--${P}-ink-3)}
+.${P}-search:focus-within{border-color:var(--${P}-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--${P}-accent) 12%,transparent)}
+.${P}-search input{flex:1;min-width:0;height:100%;border:0;background:transparent;color:var(--${P}-ink);font:var(--${P}-font-small);outline:none}
+.${P}-search input::placeholder{color:var(--${P}-ink-3);opacity:1}
 .${P}-search input::-webkit-search-cancel-button{display:none}
-.${P}-search-clear{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--${P}-ink-3);cursor:pointer}
+.${P}-search-clear{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--${P}-ink-3);cursor:pointer}
 .${P}-search-clear:hover{background:var(--${P}-hover);color:var(--${P}-ink)}
-.${P}-missing{flex:none;display:inline-flex;align-items:center;gap:3px;height:18px;padding:0 5px;border:0;border-radius:4px;background:transparent;color:var(--${P}-ink-3);font:var(--${P}-font-micro);font-variant-numeric:tabular-nums;cursor:pointer}
-.${P}-missing:hover{background:var(--${P}-hover);color:var(--${P}-ink-2)}
-.${P}-missing[data-on="true"]{background:color-mix(in srgb,var(--${P}-accent) 12%,transparent);color:var(--${P}-accent)}
-.${P}-exts{display:flex;flex-wrap:wrap;gap:4px}
-.${P}-ext{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px;border:1px solid var(--${P}-l1);border-radius:6px;background:transparent;color:var(--${P}-ink-3);font:var(--${P}-font-micro);white-space:nowrap;cursor:pointer}
-.${P}-ext:hover{background:var(--${P}-hover);color:var(--${P}-ink-2)}
-.${P}-ext[data-on="true"]{border-color:color-mix(in srgb,var(--${P}-accent) 42%,transparent);background:color-mix(in srgb,var(--${P}-accent) 12%,transparent);color:var(--${P}-accent)}
+.${P}-missing{flex:none;display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--${P}-ink-2);font:var(--${P}-font-meta);font-variant-numeric:tabular-nums;cursor:pointer}
+.${P}-missing:hover{background:var(--${P}-hover);color:var(--${P}-ink)}
+.${P}-missing[data-on="true"]{background:color-mix(in srgb,var(--${P}-accent) 10%,transparent);color:var(--${P}-accent)}
+.${P}-exts{display:flex;flex-wrap:wrap;gap:5px}
+.${P}-ext{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 8px;border:1px solid var(--${P}-l1);border-radius:6px;background:transparent;color:var(--${P}-ink-2);font:var(--${P}-font-meta);white-space:nowrap;cursor:pointer}
+.${P}-ext:hover{background:var(--${P}-hover);color:var(--${P}-ink)}
+.${P}-ext[data-on="true"]{border-color:color-mix(in srgb,var(--${P}-accent) 40%,var(--${P}-l2));background:color-mix(in srgb,var(--${P}-accent) 7%,transparent);color:color-mix(in srgb,var(--${P}-accent) 82%,var(--${P}-ink));font-weight:600}
 .${P}-ext-name{max-width:96px;overflow:hidden;text-overflow:ellipsis}
-.${P}-ext-count{font-variant-numeric:tabular-nums;opacity:.7}
+.${P}-ext-count{font-weight:400;font-variant-numeric:tabular-nums;color:var(--${P}-ink-3)}
 
 .${P}-section{margin:0}
-.${P}-list{list-style:none;margin:0;padding:0 0 4px}
-.${P}-row-wrap{position:relative;display:block}
-.${P}-row{display:flex;gap:9px;width:100%;padding:8px var(--${P}-gutter);padding-right:calc(var(--${P}-gutter) + 26px);border:0;background:transparent;text-align:left;color:inherit;font:inherit;cursor:pointer}
-.${P}-row:hover{background:var(--${P}-hover)}
-.${P}-glyph{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;margin-top:1px;border:1px solid color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 30%,var(--${P}-l1));border-radius:7px;background:color-mix(in srgb,var(--${P}-tone,transparent) 9%,transparent);color:var(--${P}-tone-ink,var(--${P}-ink-3));font-family:var(--${P}-mono);font-size:9.5px;font-weight:600;letter-spacing:.02em;text-transform:uppercase}
-.${P}-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.${P}-row-top{display:flex;align-items:center;gap:5px;min-width:0}
+.${P}-list{list-style:none;margin:0;padding:0 8px 6px}
+.${P}-row-wrap{position:relative;display:block;border-radius:var(--${P}-control-radius)}
+.${P}-row-wrap+.${P}-row-wrap{margin-top:2px}
+.${P}-row{display:flex;gap:10px;width:100%;padding:10px 8px;padding-right:36px;border:0;border-radius:var(--${P}-control-radius);background:transparent;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.${P}-row:hover{background:var(--${P}-surface)}
+.${P}-glyph{flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:36px;margin-top:1px;border:1px solid color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 45%,var(--${P}-base));border-radius:6px;background:color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 5%,var(--${P}-base));color:var(--${P}-tone-ink,var(--${P}-ink-3));font-family:var(--${P}-mono);font-size:10px;font-weight:600;letter-spacing:.01em;text-transform:uppercase}
+.${P}-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.${P}-row-top{display:flex;align-items:center;gap:6px;min-width:0}
 .${P}-tick{flex:none;display:inline-flex;color:var(--${P}-ok)}
-.${P}-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--${P}-font-small);font-weight:600;line-height:18px;letter-spacing:-.005em;color:var(--${P}-ink)}
-.${P}-metric{flex:none;display:inline-flex;gap:5px;font:var(--${P}-font-meta);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.${P}-add{color:var(--${P}-ok)}
-.${P}-del{color:var(--${P}-danger)}
-.${P}-metric[data-fresh="true"]{color:var(--${P}-accent);font-size:11px}
-.${P}-row-sub{display:flex;align-items:baseline;gap:6px;min-width:0;font:var(--${P}-font-meta);line-height:15px;color:var(--${P}-ink-3)}
-.${P}-dir{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 5px;margin-left:-5px;border-radius:4px;background:color-mix(in srgb,var(--${P}-ink-3) 9%,transparent);color:var(--${P}-ink-2);font-family:var(--${P}-mono);font-size:11px;line-height:15px;letter-spacing:-.004em}
-.${P}-mark{flex:none;padding:0 4px;border-radius:4px;background:color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 14%,transparent);color:var(--${P}-tone-ink,var(--${P}-ink-3));font-size:10px;line-height:14px}
-.${P}-mark[data-tone="quiet"]{background:transparent;color:var(--${P}-ink-3);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--${P}-ink-3) 30%,transparent)}
+.${P}-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--${P}-font-strong);color:var(--${P}-ink)}
+.${P}-metric{flex:none;display:inline-flex;gap:5px;font:var(--${P}-font-meta);font-variant-numeric:tabular-nums;white-space:nowrap}
+.${P}-add{color:color-mix(in srgb,var(--${P}-ok) 82%,var(--${P}-ink))}
+.${P}-del{color:color-mix(in srgb,var(--${P}-danger) 82%,var(--${P}-ink))}
+.${P}-metric[data-fresh="true"]{color:color-mix(in srgb,var(--${P}-accent) 82%,var(--${P}-ink));font-size:12px}
+.${P}-row-sub{display:flex;align-items:baseline;gap:6px;min-width:0;font:var(--${P}-font-meta);color:var(--${P}-ink-3)}
+.${P}-dir{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--${P}-ink-3);font-family:var(--${P}-mono);font-size:11.5px;line-height:18px}
+.${P}-mark{flex:none;padding:0 4px;border-radius:4px;background:color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 8%,transparent);color:var(--${P}-tone-ink,var(--${P}-ink-3));font-size:11px;line-height:18px}
+.${P}-mark[data-tone="quiet"]{background:transparent;color:var(--${P}-ink-3);box-shadow:inset 0 0 0 1px var(--${P}-l2)}
 .${P}-row[data-missing="true"] .${P}-name{color:var(--${P}-ink-3)}
-.${P}-row[data-missing="true"] .${P}-glyph{opacity:.5}
+.${P}-row[data-missing="true"] .${P}-glyph{opacity:.6}
 .${P}-row[data-missing="true"] .${P}-dir{color:var(--${P}-ink-3)}
-.${P}-when{flex:none;margin-left:auto;white-space:nowrap;font-size:11px}
-.${P}-desc{color:var(--${P}-ink-2);font:var(--${P}-font-meta);font-size:12px;line-height:17px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-.${P}-copy{position:absolute;right:var(--${P}-gutter);top:6px;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--${P}-ink-3);opacity:0;pointer-events:none;cursor:pointer}
-.${P}-row-wrap:hover .${P}-copy,.${P}-copy:focus-visible,.${P}-copy[data-done="true"]{opacity:1;pointer-events:auto}
+.${P}-when{flex:none;margin-left:auto;white-space:nowrap;font-size:12px}
+.${P}-desc{color:var(--${P}-ink-2);font:var(--${P}-font-small);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.${P}-copy{position:absolute;right:5px;top:8px;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--${P}-ink-3);opacity:0;pointer-events:none;cursor:pointer}
+.${P}-row-wrap:hover .${P}-copy,.${P}-row-wrap:focus-within .${P}-copy,.${P}-copy[data-done="true"]{opacity:1;pointer-events:auto}
 .${P}-copy:hover{background:var(--${P}-hover);color:var(--${P}-ink)}
 .${P}-copy[data-done="true"]{color:var(--${P}-ok)}
 .${P}-link{padding:0;border:0;background:transparent;color:var(--${P}-accent);font:inherit;cursor:pointer}
 .${P}-link:hover{text-decoration:underline}
+@media (hover:none){.${P}-copy{opacity:1;pointer-events:auto}}
 
 @container ${P}-box (max-width:340px){
   .${P}-glyph{display:none}
   .${P}-count-sub{display:none}
 }
-/* Below this the count text has nothing left to say and the segment needs the room. */
+/* Let grouping controls retain their labels when the header is very narrow. */
 @container ${P}-box (max-width:316px){
   .${P}-count{display:none}
 }
@@ -965,14 +981,14 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
-        ctx.effect(() => ctx.locale.register(NS, DICT), 'session-status: dictionaries')
+        ctx.effect(() => ctx.locale.register(NS, DICT), 'session-artifacts: dictionaries')
         ctx.effect(() => {
           const tag = document.createElement('style')
-          tag.dataset.sessionStatus = ''
+          tag.dataset.sessionArtifacts = ''
           tag.textContent = CSS
           document.head.appendChild(tag)
           return () => { tag.remove() }
-        }, 'session-status: styles')
+        }, 'session-artifacts: styles')
         const t = ctx.locale.bind(NS)
 
         /** A slot body: the projection arrives as a pushed value. */
@@ -1031,8 +1047,8 @@ window.__ModuleLoader__.load({
           scoped.effect(() => scoped.betterSidebar.registerTab({
             ...descriptor,
             component: props => h(PolledTab, { scope: props?.scope, host: scoped, visible: props?.visible }),
-          }), 'session-status: side card tab')
-          scoped.effect(() => () => { sideCard = false }, 'session-status: side card presence')
+          }), 'session-artifacts: side card tab')
+          scoped.effect(() => () => { sideCard = false }, 'session-artifacts: side card presence')
         })
         // Without Better Sidebar, the same view is a tab of DSH's own right sidebar.
         // Waiting a moment lets a Better Sidebar that loads later claim the tab first.
@@ -1058,7 +1074,7 @@ window.__ModuleLoader__.load({
           scoped.effect(() => () => {
             clearTimeout(timer)
             disposeNative?.()
-          }, 'session-status: native right tab')
+          }, 'session-artifacts: native right tab')
         })
       },
     }

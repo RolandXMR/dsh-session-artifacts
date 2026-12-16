@@ -1,5 +1,5 @@
 /**
- * dsh-session-status — the Artifacts side card: every file this session
+ * dsh-session-artifacts — the Artifacts side card: every file this session
  * created, edited, delivered, or linked.
  *
  * The plugin is one session projection unit. It folds the session log into a
@@ -20,7 +20,7 @@
  *   projection checkpoint, and pushes finished values to the client. The
  *   plugin owns only the computation.
  *
- * @module dsh-session-status
+ * @module dsh-session-artifacts
  */
 
 import { apply as fold, init } from './lib/fold.js'
@@ -28,7 +28,7 @@ import { registerRoutes } from './lib/route.js'
 import { stateSchema, viewSchema } from './lib/schema.js'
 import { createView } from './lib/view.js'
 
-export const name = 'dsh-session-status'
+export const name = 'dsh-session-artifacts'
 
 /** Without the projection registry the card has nothing to read. */
 export const inject = ['sessionProjections']

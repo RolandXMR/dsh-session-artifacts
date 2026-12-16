@@ -1,4 +1,4 @@
-# dsh-session-status
+# dsh-session-artifacts
 
 An **Artifacts** side card for [DeepSeek Harness](https://github.com/deepseek-ai): every file this
 session produced, in one list that survives compaction and predates nothing.
@@ -36,7 +36,7 @@ the session did produce that file, and the log is what the card reports.
 
 ```bash
 # from the profile's plugin directory list, or:
-dsh --profile <profile> plugin add /absolute/path/to/dsh-session-status
+dsh --profile <profile> plugin add /absolute/path/to/dsh-session-artifacts
 ```
 
 Or **Plugins → Add plugin** and pick this directory. Restart the app once for the Host half, then
@@ -86,8 +86,8 @@ when a tool reported hunks, and the description `present` gave it.
 
 ```yaml
 - insert:
-    - id: session-status
-      name: 'dsh-session-status'
+    - id: session-artifacts
+      name: 'dsh-session-artifacts'
       config:
         maxItems: 500        # artifacts kept per session; the oldest fall off
         capturePresent: true # capture the present tool's deliveries
@@ -102,8 +102,8 @@ One session projection unit, `sessionArtifacts`, registered on `ctx.sessionProje
 - `lib/view.js` turns the state into the card's value (display path, extension, family, counts),
   memoized on the state reference so an event naming no file publishes nothing.
 - `index.js` registers the unit with `summary: false` (a session *list* row has no use for one
-  conversation's artifacts) and exposes the same view over `POST api/session-status/artifacts` for a
-  pane that is not a slot body.
+  conversation's artifacts) and exposes the same view over `POST api/session-artifacts/artifacts`
+  for a pane that is not a slot body.
 - `client.js` renders the card with `useProjection('sessionArtifacts')` — or, in Better Sidebar's
   own pane where no slot hook exists, polls that route. Both show one computation.
 
