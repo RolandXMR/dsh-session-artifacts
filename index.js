@@ -67,7 +67,7 @@ export function readConfig(raw) {
 export const KEY = 'sessionArtifacts'
 
 /** Bumped when the fold's fields or their meaning change. */
-export const STATE_VERSION = 1
+export const STATE_VERSION = 2
 
 /**
  * Register the `sessionArtifacts` unit. The registration is an effect on this

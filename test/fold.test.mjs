@@ -157,6 +157,20 @@ test('office_convert captures the produced file, not the document it read', () =
   assert.equal(state.items[0].temporary, true)
 })
 
+test('PTC dispatch records file writes, document conversions and patch additions', () => {
+  const state = foldAll([
+    ['tool/ptc-dispatch', { name: 'write', meta: { operation: 'create', path: `${CWD}/ptc.md` } }],
+    ['tool/ptc-dispatch', { name: 'document_convert', meta: { path: `${CWD}/input.docx`, file: `${CWD}/out.pdf` } }],
+    ['tool/ptc-dispatch', {
+      name: 'apply_patch',
+      meta: { diffs: [] },
+      content: [{ type: 'text', text: 'Success. Updated the following files:\nA added.md' }],
+    }],
+    ['tool/ptc-dispatch', { name: 'read', meta: { path: `${CWD}/input.docx` } }],
+  ])
+  assert.deepEqual(state.items.map(item => item.path).sort(), ['added.md', 'out.pdf', 'ptc.md'].map(name => `${CWD}/${name}`))
+})
+
 test('the list keeps the newest rows and counts what fell off', () => {
   const pairs = []
   for (let index = 0; index < 5; index += 1) {
