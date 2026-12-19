@@ -39,9 +39,16 @@ the session did produce that file, and the log is what the card reports.
 dsh --profile <profile> plugin add /absolute/path/to/dsh-session-artifacts
 ```
 
-Or **Plugins → Add plugin** and pick this directory. Restart the app once for the Host half, then
-open a session and pick **Artifacts** in the right sidebar's `+` menu (Better Sidebar: beside Files,
-Tasks, and Side chat).
+Or **Plugins → Add plugin** and pick this directory. Restart the app once for the Host plugin.
+Open **Session panel** in the conversation header to see **Artifacts** when the session has
+at least one file that is still on disk. It opens on **Created**.
+Click the current category to switch between created, edited, delivered, and linked files.
+Use **All extensions** beside the category to narrow the list to a file extension
+in that category. The selection carries over when the next category has that extension.
+Each row shows the file type, name, and parent folder. Clicking a file opens its preview.
+With seven or more matches, the panel shows the five most
+recent first, with a control to show the rest. The full Artifacts view with search and grouping is available from
+the right sidebar's `+` menu (Better Sidebar: beside Files, Tasks, and Side chat).
 
 Existing sessions work: the card folds the whole log the first time a session is read, so history
 from before the plugin was installed appears in full.

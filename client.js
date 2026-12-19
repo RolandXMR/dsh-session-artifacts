@@ -1,12 +1,9 @@
 /**
  * dsh-session-artifacts — browser half: the Artifacts side card.
  *
- * A tab in the right sidebar (Better Sidebar's side card when it is installed,
- * DSH's own right sidebar otherwise) listing every file this session produced:
- * what `write` and `edit` wrote, what `apply_patch` changed, what `present`
- * delivered, and what a reply linked or showed. Rows group by extension, by
- * folder, or by recency, filter by kind through the count tiles, and open in
- * the document preview with one click.
+ * The Session panel shows recent artifacts. The right sidebar tab lists every
+ * file the session produced, with grouping by extension, folder, or recency
+ * and filters for finding files. Both can open files in the document preview.
  *
  * The data is one session projection — `sessionArtifacts`, computed on the Host
  * from the session log. The card folds nothing and never reads the filesystem:
@@ -27,7 +24,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { useState, useEffect, useMemo, useCallback, useRef } = React
+    const { useState, useEffect, useMemo, useCallback, useRef, useId } = React
 
     /** This card's prefix for class names and custom properties. */
     const P = 'dsa'
@@ -42,7 +39,7 @@ window.__ModuleLoader__.load({
     // copied, not imported, so each ships one browser file without a build step
     // and works independently. kit- names take the local prefix P at runtime.
     //
-    // Identity uses --kit-brand; data-tone is reserved for semantic states:
+    // data-tone describes semantic states:
     // accent, done, ok, warn, danger, neutral. Fine print remains compact only
     // where geometry requires it; normal metadata is 12px and body copy 13–14px.
 
@@ -67,10 +64,17 @@ window.__ModuleLoader__.load({
   --kit-danger:var(--dsw-alias-state-error-primary,#d33);
   --kit-l1:var(--dsw-alias-border-l1,rgba(127,127,127,.12));
   --kit-l2:var(--dsw-alias-border-l2,rgba(127,127,127,.2));
-  --kit-base:var(--dsw-alias-bg-base,#fff);
-  --kit-layer:var(--dsw-alias-bg-layer-1,#fff);
-  --kit-hover:var(--dsw-alias-interactive-bg-hover,rgba(127,127,127,.1));
-  --kit-surface:color-mix(in srgb,var(--kit-ink) 3%,var(--kit-base));
+  --kit-base:#fff;
+  --kit-layer:var(--kit-base);
+  --kit-surface:var(--kit-base);
+  --kit-canvas:var(--kit-base);
+  --kit-interaction:var(--kit-brand,var(--kit-accent));
+  --kit-hover:color-mix(in srgb,var(--kit-interaction) 7%,var(--kit-layer));
+  --kit-selected:color-mix(in srgb,var(--kit-interaction) 12%,var(--kit-layer));
+  --kit-selected-ink:color-mix(in srgb,var(--kit-interaction) 78%,var(--kit-ink));
+  --kit-panel-shadow:none;
+  --kit-ease-out:cubic-bezier(.23,1,.32,1);
+  --kit-feedback:120ms;
   --kit-radius:10px;--kit-control-radius:8px;--kit-gutter:16px;
   color:var(--kit-ink);font:var(--kit-font-small);-webkit-font-smoothing:antialiased
 }
@@ -84,7 +88,12 @@ window.__ModuleLoader__.load({
 :where(.kit-root,.kit-float) [data-tone="warn"]{--kit-tone:var(--kit-warn);--kit-tone-ink:var(--kit-warn-ink)}
 :where(.kit-root,.kit-float) [data-tone="danger"]{--kit-tone:var(--kit-danger);--kit-tone-ink:color-mix(in srgb,var(--kit-danger) 82%,var(--kit-ink))}
 :where(.kit-root,.kit-float) [data-tone="neutral"]{--kit-tone:var(--kit-ink-3);--kit-tone-ink:var(--kit-ink-2)}
-.kit-root{flex:1;min-width:0;min-height:0;height:100%;display:flex;flex-direction:column;overflow:hidden;container-type:inline-size;container-name:kit-box}
+.kit-root{flex:1;min-width:0;min-height:0;height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--kit-canvas);container-type:inline-size;container-name:kit-box}
+[data-ds-dark-theme] :where(.kit-root,.kit-float){
+  --kit-base:var(--dsw-alias-bg-base,#17181c);
+  --kit-layer:var(--dsw-alias-bg-layer-1,var(--kit-base));
+  --kit-surface:color-mix(in srgb,var(--kit-ink) 4%,var(--kit-layer))
+}
 .kit-icon{flex:none;display:block}
 .kit-mono{font-family:var(--kit-mono);font-size:12px;overflow-wrap:anywhere}
 .kit-faint{margin:0;color:var(--kit-ink-3);font:var(--kit-font-meta)}
@@ -92,29 +101,36 @@ window.__ModuleLoader__.load({
 .kit-pulse{flex:none;width:5px;height:5px;border-radius:50%;background:currentColor;animation:kit-pulse 1.4s ease-in-out infinite}
 
 /* A calm, consistent toolbar; identity colour is separate from status colour. */
-.kit-header{flex:none;display:flex;align-items:center;gap:8px;height:48px;padding:0 10px 0 var(--kit-gutter);border-bottom:1px solid var(--kit-l1);background:var(--kit-surface)}
-.kit-views{flex:none;align-self:stretch;display:flex;gap:16px;margin-right:4px}
-.kit-views button{position:relative;display:inline-flex;align-items:center;gap:5px;padding:0;border:0;background:transparent;color:var(--kit-ink-2);font:var(--kit-font-small);font-weight:500;white-space:nowrap;cursor:pointer}
-.kit-views button:hover{color:var(--kit-ink)}
-.kit-views button[aria-selected="true"]{color:var(--kit-ink);font-weight:600}
-.kit-views button[aria-selected="true"]::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:var(--kit-brand,var(--kit-accent))}
+.kit-header{flex:none;display:flex;align-items:center;gap:8px;height:48px;padding:0 10px 0 var(--kit-gutter);border-bottom:1px solid var(--kit-l1);background:var(--kit-layer)}
+.kit-views{flex:none;display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--kit-l1);border-radius:var(--kit-control-radius);background:var(--kit-surface)}
+.kit-views button{display:inline-flex;align-items:center;gap:5px;min-height:27px;padding:0 8px;border:0;border-radius:5px;background:transparent;color:var(--kit-ink-2);font:var(--kit-font-small);font-weight:600;white-space:nowrap;cursor:pointer;transition:background-color var(--kit-feedback) ease,color var(--kit-feedback) ease}
+@media (hover:hover) and (pointer:fine){
+  .kit-views button:not([aria-selected="true"]):hover,.kit-segment button:not([aria-pressed="true"]):hover:not(:disabled){background:var(--kit-hover);color:var(--kit-selected-ink)}
+  .kit-icon-button:hover:not(:disabled):not([data-done="true"]){background:var(--kit-hover);color:var(--kit-selected-ink)}
+  .kit-button:hover:not(:disabled){background:var(--kit-hover)}
+}
+.kit-views button[aria-selected="true"]{background:var(--kit-selected);color:var(--kit-selected-ink)}
+.kit-views button[aria-selected="true"]:focus-visible{outline-offset:1px}
 .kit-badge{min-width:18px;height:18px;padding:0 5px;border-radius:5px;background:var(--kit-hover);color:var(--kit-ink-2);font:var(--kit-font-micro);line-height:18px;text-align:center;font-variant-numeric:tabular-nums}
-.kit-new-dot{position:absolute;top:10px;right:-7px;width:5px;height:5px;border-radius:50%;background:var(--kit-accent)}
+.kit-views button[aria-selected="true"] .kit-badge{background:color-mix(in srgb,currentColor 16%,transparent);color:inherit}
+.kit-new-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--kit-accent)}
 .kit-summary{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font:var(--kit-font-meta);color:var(--kit-ink-3)}
 .kit-summary[data-tone],.kit-summary [data-tone]{color:var(--kit-tone-ink)}
 .kit-icon-button{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:0;border-radius:var(--kit-control-radius);background:transparent;color:var(--kit-ink-2);cursor:pointer}
-.kit-icon-button:hover:not(:disabled){background:var(--kit-hover);color:var(--kit-ink)}
+.kit-icon-button[data-done="true"]{background:color-mix(in srgb,var(--kit-ok) 10%,var(--kit-layer));color:color-mix(in srgb,var(--kit-ok) 75%,var(--kit-ink))}
+.kit-icon-button,.kit-button,.kit-segment button{transition:background-color var(--kit-feedback) ease,color var(--kit-feedback) ease,opacity var(--kit-feedback) ease,scale 110ms var(--kit-ease-out)}
+@media (prefers-reduced-motion:no-preference){
+  :is(.kit-icon-button,.kit-button):not(:disabled):active:not(:focus-visible){scale:.96}
+}
 .kit-icon-button:disabled{opacity:.4;cursor:default}
 .kit-icon-button[data-size="small"]{width:24px;height:24px;border-radius:6px}
 .kit-icon-button[data-spin="true"] svg{animation:kit-spin .8s linear infinite}
-.kit-icon-button[data-done="true"]{color:var(--kit-ok)}
 .kit-icon-button[aria-expanded="true"]{background:var(--kit-hover);color:var(--kit-ink)}
 
 /* Compact controls share one surface and retain explicit selected states. */
 .kit-segment{flex:none;display:inline-flex;gap:2px;padding:2px;border:1px solid var(--kit-l1);border-radius:var(--kit-control-radius);background:var(--kit-surface)}
-.kit-segment button{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border:0;border-radius:5px;background:transparent;color:var(--kit-ink-2);font:var(--kit-font-meta);white-space:nowrap;cursor:pointer}
-.kit-segment button:hover:not(:disabled){color:var(--kit-ink)}
-.kit-segment button[aria-pressed="true"]{background:var(--kit-layer);color:var(--kit-ink);font-weight:600;box-shadow:0 1px 3px color-mix(in srgb,var(--kit-ink) 10%,transparent)}
+.kit-segment button{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border:0;border-radius:5px;background:transparent;color:var(--kit-ink-2);font:var(--kit-font-meta);font-weight:600;white-space:nowrap;cursor:pointer}
+.kit-segment button[aria-pressed="true"]{background:var(--kit-selected);color:var(--kit-selected-ink)}
 .kit-segment button:disabled{opacity:.45;cursor:default}
 .kit-banner{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px var(--kit-gutter) 0;color:var(--kit-ink-3);font:var(--kit-font-meta)}
 .kit-banner[data-tone]{padding:10px 12px;border:1px solid color-mix(in srgb,var(--kit-tone) 20%,var(--kit-l1));border-radius:var(--kit-radius);background:color-mix(in srgb,var(--kit-tone) 6%,transparent);color:var(--kit-tone-ink);font:var(--kit-font-small)}
@@ -125,7 +141,7 @@ window.__ModuleLoader__.load({
 .kit-scroll{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;padding-bottom:20px;scrollbar-width:thin}
 .kit-scroll>*{flex:none}
 .kit-scroll>.kit-empty{flex:1}
-.kit-foot{flex:none;display:flex;align-items:center;gap:8px;min-height:42px;padding:8px var(--kit-gutter);border-top:1px solid var(--kit-l1);background:var(--kit-surface);color:var(--kit-ink-3);font:var(--kit-font-meta)}
+.kit-foot{flex:none;display:flex;align-items:center;gap:8px;min-height:42px;padding:8px var(--kit-gutter);border-top:1px solid var(--kit-l1);background:var(--kit-layer);color:var(--kit-ink-3);font:var(--kit-font-meta)}
 .kit-foot-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* Empty and loading states use the same rhythm as real content. */
@@ -137,7 +153,6 @@ window.__ModuleLoader__.load({
 .kit-skeleton{display:flex;flex-direction:column;gap:10px;padding:16px var(--kit-gutter)}
 .kit-skeleton span{height:60px;border-radius:var(--kit-radius);background:linear-gradient(90deg,var(--kit-l1),var(--kit-l2),var(--kit-l1));background-size:200% 100%;animation:kit-shimmer 1.2s ease-in-out infinite}
 .kit-button{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 11px;border:1px solid var(--kit-l2);border-radius:var(--kit-control-radius);background:transparent;font-weight:500;white-space:nowrap;cursor:pointer}
-.kit-button:hover:not(:disabled){background:var(--kit-hover)}
 .kit-button[aria-expanded="true"]{background:var(--kit-hover)}
 .kit-button:disabled{opacity:.45;cursor:default}
 .kit-button[data-size="small"]{height:26px;padding:0 8px;font-weight:400}
@@ -150,25 +165,28 @@ window.__ModuleLoader__.load({
 
 /* Count tiles retain their semantic colour: a pale fill and a stronger edge. */
 .kit-tiles{flex:none;display:flex;align-items:stretch;gap:6px;padding:14px var(--kit-gutter);border-bottom:1px solid var(--kit-l1)}
-.kit-tile{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:8px;border:1px solid color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 45%,var(--kit-base));border-radius:var(--kit-radius);background:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 5%,var(--kit-base));text-align:left;cursor:pointer;transition:background .12s ease,border-color .12s ease}
-.kit-tile:hover{background:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 8%,var(--kit-base));border-color:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 60%,var(--kit-base))}
+.kit-tile{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:8px;border:1px solid var(--kit-l2);border-radius:var(--kit-radius);background:var(--kit-layer);box-shadow:var(--kit-panel-shadow);text-align:left;cursor:pointer;transition:background-color 140ms var(--kit-ease-out),border-color 140ms var(--kit-ease-out)}
+@media (hover:hover) and (pointer:fine){
+  .kit-tile:hover{background:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 6%,var(--kit-layer));border-color:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 38%,var(--kit-layer))}
+}
+.kit-tile:active{background:var(--kit-selected)}
 .kit-tile-top{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}
-.kit-tile-top svg{flex:none;color:var(--kit-tone-ink,var(--kit-ink-3))}
+.kit-tile-top svg{flex:none;box-sizing:content-box;padding:3px;border-radius:5px;background:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 14%,transparent);color:var(--kit-tone-ink,var(--kit-ink-3))}
 .kit-tile-count{min-width:0;overflow:hidden;text-overflow:ellipsis;font:600 16px/20px var(--kit-family);font-variant-numeric:tabular-nums;color:var(--kit-ink)}
 .kit-tile-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 11.5px/16px var(--kit-family);color:var(--kit-ink-2)}
-.kit-tile[data-off="true"]{border-color:var(--kit-l2);border-style:dashed;background:transparent}
-.kit-tile[data-off="true"] svg{color:var(--kit-ink-3)}
+.kit-tile[data-off="true"]{border-color:var(--kit-l2);border-style:dashed;background:transparent;box-shadow:none}
+.kit-tile[data-off="true"] svg{background:transparent;color:var(--kit-ink-3)}
 .kit-tile[data-off="true"] .kit-tile-count{color:var(--kit-ink-3)}
 .kit-tile[data-off="true"] .kit-tile-label{color:var(--kit-ink-3);text-decoration:line-through;text-decoration-color:currentColor}
 .kit-tile[data-empty="true"] .kit-tile-count{color:var(--kit-ink-3)}
 
 /* Sticky day headings, a quiet rail, readable event text and metadata. */
-.kit-day{position:sticky;top:0;z-index:1;display:flex;align-items:baseline;gap:8px;margin:0;padding:14px var(--kit-gutter) 10px;background:var(--kit-base);font:var(--kit-font-eyebrow);color:var(--kit-ink-2)}
+.kit-day{position:sticky;top:0;z-index:1;display:flex;align-items:baseline;gap:8px;margin:0;padding:14px var(--kit-gutter) 10px;background:var(--kit-canvas);font:var(--kit-font-eyebrow);color:var(--kit-ink-2)}
 .kit-day-count{font-weight:400;font-variant-numeric:tabular-nums;color:var(--kit-ink-3)}
 .kit-timeline{list-style:none;margin:0;padding:2px var(--kit-gutter) 6px}
 .kit-timeline>li{position:relative;display:flex;gap:10px;padding:0 0 20px}
 .kit-timeline>li:not(:last-child)::before{content:'';position:absolute;left:12.5px;top:30px;bottom:5px;width:1px;background:var(--kit-l1)}
-.kit-timeline>li[data-fresh="true"]{animation:kit-drop .38s cubic-bezier(.2,.9,.25,1.04) backwards}
+.kit-timeline>li[data-fresh="true"]{animation:kit-drop 180ms var(--kit-ease-out) backwards}
 .kit-tl-icon{flex:none;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;border:1px solid color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 20%,var(--kit-l1));background:color-mix(in srgb,var(--kit-tone,transparent) 6%,var(--kit-base));color:var(--kit-tone-ink,var(--kit-ink-3))}
 .kit-tl-main{flex:1;min-width:0;padding-top:2px}
 .kit-tl-text{color:var(--kit-ink-2);overflow-wrap:anywhere}
@@ -181,18 +199,18 @@ window.__ModuleLoader__.load({
 .kit-chip[data-tone]{border-color:color-mix(in srgb,var(--kit-tone) 25%,var(--kit-l1));color:var(--kit-tone-ink)}
 .kit-chip[data-fill="true"]{background:color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 7%,transparent)}
 .kit-chip[data-dashed="true"]{border-style:dashed}
-.kit-quote{margin-top:8px;padding:0 9px;border-left:2px solid color-mix(in srgb,var(--kit-tone,var(--kit-ink-3)) 35%,var(--kit-l1));border-radius:0 6px 6px 0;background:var(--kit-surface);color:var(--kit-ink-2);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.kit-quote{margin-top:8px;padding:4px 8px;border:1px solid var(--kit-l1);border-radius:6px;background:var(--kit-surface);color:var(--kit-ink-2);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 
 /* Keep labels at ordinary sidebar widths; only the tightest layout drops them. */
 @container kit-box (max-width:340px){.kit-tiles{gap:4px}.kit-tile{padding:7px 5px}.kit-tile-top{gap:4px}.kit-tile-label{font-size:11px}}
-@container kit-box (max-width:280px){.kit-tile{align-items:center}.kit-tile-label{display:none}.kit-header{gap:5px}.kit-views{gap:12px}}
+@container kit-box (max-width:280px){.kit-tile{align-items:center}.kit-tile-top svg{padding:2px}.kit-tile-label{display:none}.kit-header{gap:5px}.kit-views button{padding-inline:6px}}
 @container kit-box (max-width:300px){.kit-header .kit-summary{display:none}}
 @media (hover:none){.kit-icon-button{min-width:30px;min-height:30px}}
 @keyframes kit-spin{to{transform:rotate(360deg)}}
 @keyframes kit-pulse{0%,100%{opacity:1}50%{opacity:.35}}
 @keyframes kit-shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
-@keyframes kit-rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-@keyframes kit-drop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@keyframes kit-rise{from{opacity:.42;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@keyframes kit-drop{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
 /* Motion is decoration: every state is also written in words. */
 @media (prefers-reduced-motion: reduce){
   :where(.kit-root,.kit-float),:where(.kit-root,.kit-float) :where(*,*::before,*::after){animation:none!important;transition:none!important}
@@ -305,6 +323,13 @@ window.__ModuleLoader__.load({
       return item.ext === (ext === NO_EXT ? '' : ext)
     }
 
+    /** The extensions in a list, most common first, with their counts. */
+    function extensionCounts(items) {
+      const tally = new Map()
+      for (const item of items) tally.set(item.ext, (tally.get(item.ext) ?? 0) + 1)
+      return [...tally].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    }
+
     /** The four ways a file enters the card, in the order the tiles list them. */
     const KINDS = ['created', 'edited', 'delivered', 'linked']
 
@@ -315,6 +340,11 @@ window.__ModuleLoader__.load({
       en: {
         'title': 'Artifacts',
         'description': 'Files this session created, edited, delivered, or linked',
+        'panel.more': 'Show {count} more',
+        'panel.less': 'Show less',
+        'panel.open': '{name}, open in preview',
+        'panel.openFailed': 'Could not open {name} in the preview.',
+        'panel.noMatches': 'No files in this category.',
         'summary.one': '{count} file',
         'summary.other': '{count} files',
         'summary.delivered': '{count} delivered',
@@ -326,6 +356,7 @@ window.__ModuleLoader__.load({
         'filter.all': 'All',
         'filter.noExt': 'No ext',
         'filter.only': 'Show only this extension',
+        'filter.allExtensions': 'All extensions',
         'filter.extensions': 'Filter by extension',
         'filter.none': 'No file matches these filters.',
         'filter.noneHint': 'Clear the filter box, or click a count above to bring a kind back.',
@@ -373,6 +404,11 @@ window.__ModuleLoader__.load({
       zh: {
         'title': '产物',
         'description': '本会话创建、修改、交付或链接的文件',
+        'panel.more': '再显示 {count} 个',
+        'panel.less': '收起',
+        'panel.open': '{name}，在预览中打开',
+        'panel.openFailed': '无法在预览中打开 {name}。',
+        'panel.noMatches': '此类别下没有文件。',
         'summary.one': '{count} 个文件',
         'summary.other': '{count} 个文件',
         'summary.delivered': '{count} 个已交付',
@@ -384,6 +420,7 @@ window.__ModuleLoader__.load({
         'filter.all': '全部',
         'filter.noExt': '无扩展名',
         'filter.only': '只看这个扩展名',
+        'filter.allExtensions': '全部扩展名',
         'filter.extensions': '按扩展名筛选',
         'filter.none': '没有文件符合当前筛选。',
         'filter.noneHint': '清空搜索框，或点上面的计数恢复某一类。',
@@ -449,6 +486,7 @@ window.__ModuleLoader__.load({
       plus: 'M12 5v14M5 12h14',
       edit: 'M4 20h4L20 8l-4-4L4 16z',
       check: 'M4.5 12.5 9 17l10.5-10.5',
+      chevron: 'm6 9 6 6 6-6',
       link: 'M10 13a4 4 0 0 0 5.7 0l2.6-2.6a4 4 0 0 0-5.7-5.7L11 6.3M14 11a4 4 0 0 0-5.7 0l-2.6 2.6a4 4 0 0 0 5.7 5.7l1.6-1.6',
       copy: 'M9 9V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-4M5 9h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z',
       search: 'M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16zM21 21l-4.3-4.3',
@@ -504,38 +542,30 @@ window.__ModuleLoader__.load({
      * @returns {{ view: object|null, failed: boolean }} the view, and whether the last read failed.
      */
     function usePolledArtifacts(sessionId, visible) {
-      const [view, setView] = useState(null)
-      const [failed, setFailed] = useState(false)
-      const target = useRef(sessionId)
-      target.current = sessionId
-      // Another session's rows must not stand in for this one while its read is
-      // in flight.
-      useEffect(() => {
-        setView(null)
-        setFailed(false)
-      }, [sessionId])
+      const [result, setResult] = useState(null)
       useEffect(() => {
         if (!visible || typeof sessionId !== 'string' || sessionId === '') return undefined
         let alive = true
+        let timer
         const load = async () => {
           try {
             const value = await call(ROUTE, { sessionId })
-            if (!alive || target.current !== sessionId) return
-            setView(value ?? null)
-            setFailed(false)
+            if (alive) setResult({ sessionId, view: value, failed: value == null })
           } catch {
-            // Say so rather than showing an empty list as if it were the truth.
-            if (alive && target.current === sessionId) setFailed(true)
+            if (alive) setResult(previous => ({
+              sessionId, view: previous?.sessionId === sessionId ? previous.view : null, failed: true,
+            }))
+          } finally {
+            if (alive) timer = setTimeout(load, POLL_MS)
           }
         }
         void load()
-        const timer = setInterval(() => { void load() }, POLL_MS)
         return () => {
           alive = false
-          clearInterval(timer)
+          clearTimeout(timer)
         }
       }, [sessionId, visible])
-      return { view, failed }
+      return result && result.sessionId === sessionId ? result : { view: null, failed: false }
     }
 
     // ---- small helpers ---------------------------------------------------------
@@ -571,6 +601,25 @@ window.__ModuleLoader__.load({
 
     /** How one extension reads in a chip or a heading; an extensionless file is not "All". */
     const extName = (key, t) => (key === '' ? t('filter.noExt') : `.${key}`)
+
+    const EXTENSION_HUES = {
+      md: 276, markdown: 295, txt: 220, pdf: 16, docx: 247,
+      json: 83, csv: 145, xlsx: 166, pptx: 61,
+      png: 192, jpg: 334, jpeg: 355, svg: 308,
+      js: 106, mjs: 124, ts: 232, css: 320, html: 41,
+    }
+
+    /** Keep an extension's color stable across categories, sessions, and rows. */
+    function extensionStyle(ext) {
+      if (!ext) return undefined
+      let hue = Object.hasOwn(EXTENSION_HUES, ext) ? EXTENSION_HUES[ext] : undefined
+      if (hue === undefined) {
+        let hash = 2166136261
+        for (const char of ext) hash = Math.imul(hash ^ char.codePointAt(0), 16777619)
+        hue = (hash >>> 0) * 360 / 4294967296
+      }
+      return { [`--${P}-extension-hue`]: hue }
+    }
 
     /** The glyph text for one row: the extension, upper-cased and short enough to fit. */
     function extLabel(item) {
@@ -638,6 +687,8 @@ window.__ModuleLoader__.load({
           'data-missing': missing ? 'true' : undefined,
           title: item.path,
           'aria-label': t('row.openAria', { name: item.name }),
+          'aria-description': [item.dir, missing && t('mark.missing'), delivered && t('mark.delivered')]
+            .filter(Boolean).join(', '),
           onClick: () => open(item),
         },
         h('span', { className: `${P}-glyph`, 'data-tone': tone },
@@ -699,18 +750,12 @@ window.__ModuleLoader__.load({
       const items = Array.isArray(view?.items) ? view.items : []
       const counts = view?.counts ?? { files: 0, created: 0, edited: 0, delivered: 0, linked: 0 }
 
-      /** Every extension present, most common first, with its count. */
-      const extensions = useMemo(() => {
-        const tally = new Map()
-        for (const item of items) tally.set(item.ext, (tally.get(item.ext) ?? 0) + 1)
-        return [...tally].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      }, [items])
+      const extensions = useMemo(() => extensionCounts(items), [items])
 
       // A chosen extension that no longer exists (a session switch, a row that
       // fell off) falls back to All rather than emptying the list.
       useEffect(() => {
-        if (ext === '' || ext === NO_EXT) return
-        if (!extensions.some(([key]) => key === ext)) setExt('')
+        if (ext !== '' && !extensions.some(([key]) => (key || NO_EXT) === ext)) setExt('')
       }, [ext, extensions])
 
       const needle = query.trim().toLowerCase()
@@ -751,7 +796,7 @@ window.__ModuleLoader__.load({
       const filterActive = needle !== '' || ext !== '' || hidden.size > 0 || (hideMissing && missingCount > 0)
       const hiddenCount = items.length - items.filter(item => item.kinds.some(kind => !hidden.has(kind))).length
       const dropped = view?.dropped ?? 0
-      const openItem = useCallback(item => open(fileAddress(sessionId, item.path), item.path, item.name), [open, sessionId])
+      const openItem = useCallback(item => open(fileAddress(sessionId, item.path), item.path), [open, sessionId])
       const copyAll = useCallback(async () => {
         if (!await copyText(visible.map(item => item.path).join('\n'))) return
         setCopiedAll(true)
@@ -783,6 +828,10 @@ window.__ModuleLoader__.load({
           h('div', { className: `${P}-loading` }, t('title')),
           h('div', { className: `${P}-skeleton`, 'aria-busy': 'true', 'aria-label': t('title') },
             h('span'), h('span'), h('span')))
+      }
+      if (status === 'failed' && view == null) {
+        return h('div', { className: `${P}-root` },
+          h('p', { className: `${P}-empty-hint`, role: 'status' }, t('load.failed')))
       }
 
       return h('div', { className: `${P}-root` },
@@ -833,7 +882,7 @@ window.__ModuleLoader__.load({
               'aria-label': t('search'),
               onChange: event => setQuery(event.target.value),
               onKeyDown: event => {
-                if (event.key !== 'Escape') return
+                if (event.key !== 'Escape' || query === '' || event.nativeEvent.isComposing) return
                 event.preventDefault()
                 setQuery('')
               },
@@ -909,13 +958,131 @@ window.__ModuleLoader__.load({
 [data-ds-dark-theme] .${P}-root{--${P}-brand:var(--${P}-logo-dark,#e3ad91)}
 .${P}-tab-glyph{display:block;color:var(--${P}-logo,#a65b3f)}
 [data-ds-dark-theme] .${P}-tab-glyph{color:var(--${P}-logo-dark,#e3ad91)}
+.${P}-float{
+  --${P}-filter-wash:8%;--${P}-filter-hover-wash:13%;--${P}-filter-selected-wash:19%;--${P}-filter-edge:38%;
+  --${P}-extension-lightness:.66;--${P}-extension-all:#7960ed
+}
+[data-ds-dark-theme] .${P}-float{
+  --${P}-filter-wash:14%;--${P}-filter-hover-wash:20%;--${P}-filter-selected-wash:26%;--${P}-filter-edge:54%;
+  --${P}-extension-lightness:.76
+}
+.${P}-float [data-tone="accent"]{--${P}-tone:#00b7a5}
+.${P}-float [data-tone="done"]{--${P}-tone:#3080ff}
+.${P}-float [data-tone="ok"]{--${P}-tone:#00b767}
+.${P}-float [data-tone="warn"]{--${P}-tone:#f59e0b}
+.${P}-float .${P}-extension-tone{
+  --${P}-tone:var(--${P}-extension-color,oklch(var(--${P}-extension-lightness) .17 var(--${P}-extension-hue)))
+}
+.${P}-float [data-tone]{--${P}-tone-ink:color-mix(in srgb,var(--${P}-tone) 42%,var(--${P}-ink))}
+.${P}-extension-tone > .${P}-filter-label{color:var(--${P}-tone-ink)}
+.${P}-panel-filters{display:flex;align-items:center;gap:5px;margin:2px 6px 6px;min-inline-size:0}
+.${P}-filter-picker{min-inline-size:0}
+.${P}-filter-trigger,.${P}-filter-choice{
+  display:inline-flex;align-items:center;gap:5px;min-width:0;max-inline-size:100%;min-height:26px;
+  padding:2px 6px;text-align:start;
+  border:1px solid color-mix(in srgb,var(--${P}-tone) var(--${P}-filter-edge),transparent);
+  border-radius:var(--dsw-radius-sm);
+  background:color-mix(in srgb,var(--${P}-tone) var(--${P}-filter-wash,10%),transparent);
+  color:var(--${P}-ink);font:var(--${P}-font-meta);cursor:pointer
+}
+.${P}-filter-trigger:disabled{opacity:.55;cursor:default}
+.${P}-filter-trigger:not(:disabled):hover,.${P}-filter-choice:hover,
+.${P}-filter-picker:has(> .${P}-filter-popup:popover-open) > .${P}-filter-trigger{
+  border-color:var(--${P}-tone);
+  background:color-mix(in srgb,var(--${P}-tone) var(--${P}-filter-hover-wash,17%),transparent)
+}
+.${P}-filter-trigger > svg,.${P}-filter-choice > svg{flex:none;color:var(--${P}-tone-ink)}
+.${P}-filter-trigger > .${P}-filter-chevron{color:var(--${P}-ink-2)}
+.${P}-filter-picker:has(> .${P}-filter-popup:popover-open) .${P}-filter-chevron{transform:rotate(180deg)}
+.${P}-filter-label{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.${P}-filter-trigger > .${P}-filter-label{font-weight:700}
+.${P}-filter-count{flex:none;padding:1px 2px;border-radius:5px;background:color-mix(in srgb,currentColor 6%,transparent);font-weight:600;font-variant-numeric:tabular-nums}
+.${P}-filter-choice > .${P}-filter-count{margin-inline-start:auto}
+.${P}-filter-popup{
+  --${P}-popup-width:min(224px,calc(100vw - 16px));
+  inline-size:var(--${P}-popup-width);max-block-size:calc(100dvh - 16px);overflow:auto;
+  padding:8px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg);
+  background:var(--dsw-alias-bg-layer-1,var(--${P}-layer));color:var(--${P}-ink);
+  box-shadow:var(--dsw-elevation-panel);pointer-events:none
+}
+.${P}-filter-popup:popover-open{pointer-events:auto}
+@supports (top:anchor(bottom)){
+  .${P}-filter-trigger{anchor-name:var(--${P}-filter-anchor)}
+  .${P}-filter-popup{
+    inset:auto;margin:0;position-anchor:var(--${P}-filter-anchor);
+    inset-block-start:calc(anchor(end) + 4px);
+    inset-inline-start:clamp(8px,anchor(start),calc(100% - var(--${P}-popup-width) - 8px));
+    position-try-fallbacks:flip-block,--${P}-filter-center;position-visibility:anchors-visible
+  }
+  @position-try --${P}-filter-center{inset-block:8px;margin-block:auto;align-self:center}
+}
+@media (prefers-reduced-motion:no-preference){
+  .${P}-filter-chevron{transition:transform 150ms ease-out}
+  .${P}-filter-popup{
+    opacity:0;transform:scale(.98);transform-origin:12px 0;
+    transition:opacity 100ms ease-in,transform 100ms ease-in,display 100ms allow-discrete,overlay 100ms allow-discrete
+  }
+  .${P}-filter-popup:popover-open{
+    opacity:1;transform:none;transition-duration:150ms;transition-timing-function:cubic-bezier(.2,.75,.25,1)
+  }
+  @starting-style{
+    .${P}-filter-popup:popover-open{opacity:0;transform:scale(.98)}
+  }
+}
+.${P}-filter-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.${P}-filter-choice{min-height:32px;padding:3px 6px;border-radius:8px}
+.${P}-filter-choice[aria-pressed="true"]{
+  border-color:var(--${P}-tone);
+  background:color-mix(in srgb,var(--${P}-tone) var(--${P}-filter-selected-wash,23%),transparent);
+  box-shadow:inset 2px 0 var(--${P}-tone);font-weight:600
+}
+.${P}-panel-list{list-style:none;margin:0;padding:0;min-width:0}
+.${P}-panel-item{position:relative}
+.${P}-panel-open{
+  display:flex;align-items:center;gap:6px;width:100%;min-height:32px;box-sizing:border-box;
+  padding:3px 6px;border:0;border-radius:var(--dsw-radius-xs);background:transparent;
+  color:var(--${P}-ink);font:inherit;text-align:start;cursor:pointer
+}
+.${P}-panel-open:hover,.${P}-panel-open:focus-visible{background:var(--${P}-hover)}
+.${P}-panel-open:focus-visible{outline:2px solid var(--${P}-accent);outline-offset:-2px}
+.${P}-panel-name{display:flex;min-width:0;white-space:nowrap;font-weight:600}
+.${P}-panel-name > :first-child,.${P}-panel-dir{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.${P}-panel-name > :last-child{flex:none}
+/* Clip at the start; the isolated inner path keeps its normal reading order. */
+.${P}-panel-dir{
+  flex:1 1 0;min-width:0;direction:rtl;text-align:left;
+  font:var(--${P}-font-meta);color:var(--${P}-ink-2)
+}
+.${P}-panel-path{display:none}
+.${P}-panel-open:focus-visible + .${P}-panel-path{
+  display:block;position:absolute;z-index:2;inset-inline:4px;top:100%;padding:4px 6px;pointer-events:none;
+  border:1px solid var(--${P}-l2);border-radius:var(--dsw-radius-xs);
+  background:var(--${P}-layer);color:var(--${P}-ink);font:var(--${P}-font-meta);overflow-wrap:anywhere
+}
+.${P}-panel-item:last-child .${P}-panel-open:focus-visible + .${P}-panel-path{top:auto;bottom:100%}
+.${P}-panel-list .${P}-panel-file-type{
+  display:grid;flex:none;grid-template-columns:minmax(0,1fr);place-items:center;
+  height:18px;max-width:7ch;padding-inline:4px;box-sizing:border-box;
+  overflow:hidden;white-space:nowrap;border-radius:var(--dsw-radius-xs);
+  border:1px solid color-mix(in srgb,var(--${P}-tone) var(--${P}-filter-edge),transparent);
+  background:color-mix(in srgb,var(--${P}-tone) var(--${P}-filter-wash,12%),transparent);
+  color:var(--${P}-tone-ink);font-size:10px;font-weight:600;line-height:1
+}
+.${P}-panel-file-type > span{
+   display:block;min-inline-size:0;justify-self:stretch;overflow:hidden;
+   text-align:center;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal;word-break:normal
+}
+.${P}-panel-list .${P}-panel-delivered{display:flex;flex:none;margin-inline-start:auto;color:var(--dsw-alias-state-success-primary);pointer-events:none}
+.${P}-panel-empty{margin:4px 6px;color:var(--${P}-ink-2);font:var(--${P}-font-meta)}
+.${P}-panel-error{margin:4px 6px;color:var(--dsw-alias-state-error-primary);font:var(--dsw-font-xxs-12);overflow-wrap:anywhere}
+.${P}-panel-error:empty{margin:0}
 .${P}-count{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--${P}-font-meta);color:var(--${P}-ink-2)}
 .${P}-count-sub{color:var(--${P}-ink-3)}
 
-.${P}-filters{flex:none;display:flex;flex-direction:column;gap:10px;padding:12px var(--${P}-gutter);border-bottom:1px solid var(--${P}-l1)}
+.${P}-filters{flex:none;display:flex;flex-direction:column;gap:10px;padding:10px var(--${P}-gutter);border-bottom:1px solid var(--${P}-l1)}
 .${P}-loading{margin:12px var(--${P}-gutter) 0;font:var(--${P}-font-eyebrow);color:var(--${P}-ink-3)}
 .${P}-sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-.${P}-search{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border:1px solid var(--${P}-l2);border-radius:var(--${P}-control-radius);background:var(--${P}-surface);color:var(--${P}-ink-3)}
+.${P}-search{display:flex;align-items:center;gap:8px;height:34px;padding:0 10px;border:1px solid var(--${P}-l2);border-radius:var(--${P}-control-radius);background:var(--${P}-layer);color:var(--${P}-ink-3)}
 .${P}-search:focus-within{border-color:var(--${P}-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--${P}-accent) 12%,transparent)}
 .${P}-search input{flex:1;min-width:0;height:100%;border:0;background:transparent;color:var(--${P}-ink);font:var(--${P}-font-small);outline:none}
 .${P}-search input::placeholder{color:var(--${P}-ink-3);opacity:1}
@@ -926,29 +1093,40 @@ window.__ModuleLoader__.load({
 .${P}-missing:hover{background:var(--${P}-hover);color:var(--${P}-ink)}
 .${P}-missing[data-on="true"]{background:color-mix(in srgb,var(--${P}-accent) 10%,transparent);color:var(--${P}-accent)}
 .${P}-exts{display:flex;flex-wrap:wrap;gap:5px}
-.${P}-ext{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 8px;border:1px solid var(--${P}-l1);border-radius:6px;background:transparent;color:var(--${P}-ink-2);font:var(--${P}-font-meta);white-space:nowrap;cursor:pointer}
-.${P}-ext:hover{background:var(--${P}-hover);color:var(--${P}-ink)}
-.${P}-ext[data-on="true"]{border-color:color-mix(in srgb,var(--${P}-accent) 40%,var(--${P}-l2));background:color-mix(in srgb,var(--${P}-accent) 7%,transparent);color:color-mix(in srgb,var(--${P}-accent) 82%,var(--${P}-ink));font-weight:600}
+.${P}-ext{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 8px;border:1px solid var(--${P}-l1);border-radius:6px;background:transparent;color:var(--${P}-ink-2);font:var(--${P}-font-meta);font-weight:600;white-space:nowrap;cursor:pointer;transition:background-color var(--${P}-feedback) ease,border-color var(--${P}-feedback) ease,color var(--${P}-feedback) ease}
+.${P}-ext[data-on="true"]{border-color:color-mix(in srgb,var(--${P}-brand) 26%,var(--${P}-layer));background:var(--${P}-selected);color:var(--${P}-selected-ink)}
+.${P}-ext[data-on="true"] .${P}-ext-count{color:inherit}
 .${P}-ext-name{max-width:96px;overflow:hidden;text-overflow:ellipsis}
 .${P}-ext-count{font-weight:400;font-variant-numeric:tabular-nums;color:var(--${P}-ink-3)}
 
 .${P}-section{margin:0}
-.${P}-list{list-style:none;margin:0;padding:0 8px 6px}
-.${P}-row-wrap{position:relative;display:block;border-radius:var(--${P}-control-radius)}
-.${P}-row-wrap+.${P}-row-wrap{margin-top:2px}
-.${P}-row{display:flex;gap:10px;width:100%;padding:10px 8px;padding-right:36px;border:0;border-radius:var(--${P}-control-radius);background:transparent;text-align:left;color:inherit;font:inherit;cursor:pointer}
-.${P}-row:hover{background:var(--${P}-surface)}
-.${P}-glyph{flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:36px;margin-top:1px;border:1px solid color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 45%,var(--${P}-base));border-radius:6px;background:color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 5%,var(--${P}-base));color:var(--${P}-tone-ink,var(--${P}-ink-3));font-family:var(--${P}-mono);font-size:10px;font-weight:600;letter-spacing:.01em;text-transform:uppercase}
+.${P}-section:first-child > .${P}-list:first-child{margin-top:12px}
+.${P}-list{list-style:none;margin:0 var(--${P}-gutter) 8px;padding:0;border:1px solid var(--${P}-l2);border-radius:var(--${P}-radius);background:var(--${P}-layer);box-shadow:var(--${P}-panel-shadow)}
+.${P}-row-wrap{position:relative;display:block}
+.${P}-row-wrap:first-child .${P}-row{border-start-start-radius:var(--${P}-radius);border-start-end-radius:var(--${P}-radius)}
+.${P}-row-wrap:last-child .${P}-row{border-end-start-radius:var(--${P}-radius);border-end-end-radius:var(--${P}-radius)}
+.${P}-row-wrap+.${P}-row-wrap{border-top:1px solid var(--${P}-l1)}
+.${P}-row{display:flex;gap:10px;width:100%;min-height:54px;padding:9px 8px;padding-right:36px;border:0;border-radius:0;background:transparent;text-align:left;color:inherit;font:inherit;cursor:pointer;transition:background-color var(--${P}-feedback) ease}
+@media (hover:hover) and (pointer:fine){
+  .${P}-row:hover{background:var(--${P}-hover)}
+  .${P}-ext:hover:not([data-on="true"]){background:var(--${P}-hover);color:var(--${P}-selected-ink)}
+  .${P}-copy:hover:not([data-done="true"]){background:var(--${P}-hover);color:var(--${P}-selected-ink)}
+}
+.${P}-row:active{background:var(--${P}-selected)}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  .${P}-row:hover .${P}-glyph{transform:translateY(-1px)}
+}
+.${P}-glyph{flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:36px;margin-top:1px;border:1px solid color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 22%,var(--${P}-layer));border-radius:8px;background:color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 12%,var(--${P}-layer));color:var(--${P}-tone-ink,var(--${P}-ink-3));font-family:var(--${P}-mono);font-size:10px;font-weight:600;letter-spacing:.01em;text-transform:uppercase;transition:transform 150ms var(--${P}-ease-out)}
 .${P}-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .${P}-row-top{display:flex;align-items:center;gap:6px;min-width:0}
 .${P}-tick{flex:none;display:inline-flex;color:var(--${P}-ok)}
-.${P}-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--${P}-font-strong);color:var(--${P}-ink)}
+.${P}-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:var(--${P}-font-strong);font-weight:650;color:var(--${P}-ink)}
 .${P}-metric{flex:none;display:inline-flex;gap:5px;font:var(--${P}-font-meta);font-variant-numeric:tabular-nums;white-space:nowrap}
 .${P}-add{color:color-mix(in srgb,var(--${P}-ok) 82%,var(--${P}-ink))}
 .${P}-del{color:color-mix(in srgb,var(--${P}-danger) 82%,var(--${P}-ink))}
 .${P}-metric[data-fresh="true"]{color:color-mix(in srgb,var(--${P}-accent) 82%,var(--${P}-ink));font-size:12px}
-.${P}-row-sub{display:flex;align-items:baseline;gap:6px;min-width:0;font:var(--${P}-font-meta);color:var(--${P}-ink-3)}
-.${P}-dir{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--${P}-ink-3);font-family:var(--${P}-mono);font-size:11.5px;line-height:18px}
+.${P}-row-sub{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;min-width:0;font:var(--${P}-font-meta);color:var(--${P}-ink-3)}
+.${P}-dir{flex:1 1 68px;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--${P}-ink-3);font-family:var(--${P}-mono);font-size:11.5px;line-height:18px}
 .${P}-mark{flex:none;padding:0 4px;border-radius:4px;background:color-mix(in srgb,var(--${P}-tone,var(--${P}-ink-3)) 8%,transparent);color:var(--${P}-tone-ink,var(--${P}-ink-3));font-size:11px;line-height:18px}
 .${P}-mark[data-tone="quiet"]{background:transparent;color:var(--${P}-ink-3);box-shadow:inset 0 0 0 1px var(--${P}-l2)}
 .${P}-row[data-missing="true"] .${P}-name{color:var(--${P}-ink-3)}
@@ -956,16 +1134,16 @@ window.__ModuleLoader__.load({
 .${P}-row[data-missing="true"] .${P}-dir{color:var(--${P}-ink-3)}
 .${P}-when{flex:none;margin-left:auto;white-space:nowrap;font-size:12px}
 .${P}-desc{color:var(--${P}-ink-2);font:var(--${P}-font-small);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-.${P}-copy{position:absolute;right:5px;top:8px;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--${P}-ink-3);opacity:0;pointer-events:none;cursor:pointer}
-.${P}-row-wrap:hover .${P}-copy,.${P}-row-wrap:focus-within .${P}-copy,.${P}-copy[data-done="true"]{opacity:1;pointer-events:auto}
-.${P}-copy:hover{background:var(--${P}-hover);color:var(--${P}-ink)}
-.${P}-copy[data-done="true"]{color:var(--${P}-ok)}
+.${P}-copy{position:absolute;right:5px;top:8px;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--${P}-ink-3);cursor:pointer;transition:background-color var(--${P}-feedback) ease,color var(--${P}-feedback) ease}
+.${P}-copy[data-done="true"]{background:color-mix(in srgb,var(--${P}-ok) 10%,var(--${P}-layer));color:color-mix(in srgb,var(--${P}-ok) 75%,var(--${P}-ink))}
+.${P}-copy[data-done="true"]:not(:focus-visible) svg{animation:${P}-copy-confirm 150ms var(--${P}-ease-out)}
+@keyframes ${P}-copy-confirm{from{transform:scale(.78);opacity:.55}to{transform:none;opacity:1}}
 .${P}-link{padding:0;border:0;background:transparent;color:var(--${P}-accent);font:inherit;cursor:pointer}
 .${P}-link:hover{text-decoration:underline}
-@media (hover:none){.${P}-copy{opacity:1;pointer-events:auto}}
 
 @container ${P}-box (max-width:340px){
-  .${P}-glyph{display:none}
+  .${P}-list{margin-inline:8px}
+  .${P}-glyph{width:28px;height:30px;font-size:9px}
   .${P}-count-sub{display:none}
 }
 /* Let grouping controls retain their labels when the header is very narrow. */
@@ -991,9 +1169,8 @@ window.__ModuleLoader__.load({
         }, 'session-artifacts: styles')
         const t = ctx.locale.bind(NS)
 
-        /** A slot body: the projection arrives as a pushed value. */
         function PushedTab(props) {
-          const pushed = props.useProjection(VIEW_KEY)
+          const view = props.useProjection(VIEW_KEY)
           const info = props.useTabInfo()
           const open = useCallback(address => {
             try {
@@ -1002,12 +1179,197 @@ window.__ModuleLoader__.load({
           }, [info])
           return h(Card, {
             sessionId: typeof props.sessionId === 'string' ? props.sessionId : null,
-            view: pushed,
-            status: pushed === undefined ? 'loading' : 'ready',
+            view,
+            status: view === undefined ? 'loading' : 'ready',
             open,
             t,
           })
         }
+
+        function ArtifactFilterPicker({ options, value, label, onSelect }) {
+          const id = useId()
+          const trigger = useRef(null)
+          const popup = useRef(null)
+          const selected = options.find(option => option.key === value)
+          const triggerLabel = `${selected.label} (${selected.count}) · ${label}`
+          const badge = option => h('span', { className: `${P}-filter-count` }, option.count)
+          const glyph = option => option.icon ? h(Icon, { size: 14, d: option.icon }) : null
+          const toneProps = option => ({
+            'data-tone': option.tone,
+            style: option.extensionStyle,
+          })
+          const close = () => {
+            popup.current.hidePopover()
+            trigger.current.focus({ preventScroll: true })
+          }
+
+          return h('div', {
+            className: `${P}-filter-picker`,
+            style: { [`--${P}-filter-anchor`]: `--${P}-filter-${id.replace(/[^a-z0-9-]/gi, '')}` },
+            onKeyDown: event => {
+              if (event.key !== 'Escape' || event.nativeEvent.isComposing || !popup.current.matches(':popover-open')) return
+              event.preventDefault()
+              event.stopPropagation()
+              close()
+            },
+            onBlur: event => {
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget) && popup.current.matches(':popover-open')) {
+                popup.current.hidePopover()
+              }
+            },
+          },
+          h('button', {
+            ref: trigger, type: 'button', popoverTarget: id,
+            className: `${P}-filter-trigger${selected.extensionStyle ? ` ${P}-extension-tone` : ''}`,
+            ...toneProps(selected),
+            disabled: options.length < 2,
+            'aria-label': triggerLabel, title: triggerLabel,
+          },
+          glyph(selected),
+          h('span', { className: `${P}-filter-label` }, selected.label),
+          badge(selected),
+          h(Icon, { size: 12, className: `${P}-filter-chevron`, d: ICON.chevron })),
+          h('div', { id, ref: popup, popover: 'auto', className: `${P}-filter-popup` },
+            h('div', { className: `${P}-filter-options`, role: 'group', 'aria-label': label },
+              options.map(option => h('button', {
+                key: option.key, type: 'button',
+                className: `${P}-filter-choice${option.extensionStyle ? ` ${P}-extension-tone` : ''}`,
+                ...toneProps(option), 'aria-pressed': value === option.key, title: option.label,
+                onClick: () => {
+                  if (option.key !== value) onSelect(option.key)
+                  close()
+                },
+              }, glyph(option), h('span', { className: `${P}-filter-label` }, option.label), badge(option))))))
+        }
+
+        function ArtifactsSection({ sessionId, useProjection, renderFactorySlot, dismissOverlay, sidebarRight }) {
+          const view = useProjection(VIEW_KEY)
+          const [kind, setKind] = useState('created')
+          const [ext, setExt] = useState('')
+          const [expanded, setExpanded] = useState(false)
+          const [failedName, setFailedName] = useState('')
+          const focusRevealed = useRef(false)
+          const items = useMemo(() => (view?.items ?? [])
+            .filter(item => item.exists !== false)
+            .sort((a, b) => b.seq - a.seq), [view?.items])
+          const categoryItems = useMemo(() => items.filter(item => item.kinds.includes(kind)), [items, kind])
+          const extensions = useMemo(() => extensionCounts(categoryItems), [categoryItems])
+          const activeExt = extensions.some(([key]) => (key === '' ? NO_EXT : key) === ext) ? ext : ''
+          useEffect(() => {
+            if (ext === activeExt) return
+            setExt(activeExt)
+            setExpanded(false)
+            setFailedName('')
+          }, [ext, activeExt])
+
+          const previewSize = 5
+          if (items.length === 0) return null
+          const matches = categoryItems.filter(item => matchesExt(item, activeExt))
+          const kindOptions = KINDS.map(key => ({
+            key, label: t(`kind.${key}`), tone: KIND_TONE[key], icon: KIND_ICON[key],
+            count: items.filter(item => item.kinds.includes(key)).length,
+          }))
+          const extensionOptions = [
+            {
+              key: '', label: t('filter.allExtensions'), tone: 'neutral', count: categoryItems.length,
+              extensionStyle: { [`--${P}-extension-color`]: `var(--${P}-extension-all)` },
+            },
+            ...extensions.map(([key, count]) => ({
+              key: key === '' ? NO_EXT : key, label: extName(key, t), tone: 'neutral',
+              extensionStyle: extensionStyle(key), count,
+            })),
+          ]
+          const extensionLabel = extensionOptions.find(option => option.key === activeExt).label
+
+          const changeFilter = (setValue, value) => {
+            setValue(value)
+            focusRevealed.current = false
+            setExpanded(false)
+            setFailedName('')
+          }
+
+          const openFile = item => {
+            try {
+              sidebarRight.openResource(fileAddress(sessionId, item.path))
+            } catch {
+              setFailedName(item.name)
+              return
+            }
+            setFailedName('')
+            dismissOverlay()
+          }
+
+          const hiddenCount = matches.length - previewSize
+          const firstRevealed = hiddenCount >= 2 ? matches[previewSize] : undefined
+          const foldLabel = t(expanded ? 'panel.less' : 'panel.more', { count: hiddenCount })
+          const fold = hiddenCount >= 2 && renderFactorySlot?.('conversation.session.panel.fold', {
+            expanded,
+            label: foldLabel,
+            name: `${foldLabel} · ${t('title')}`,
+            onToggle: event => {
+              focusRevealed.current = !expanded && event?.detail === 0
+              setExpanded(!expanded)
+            },
+          })
+
+          return h('div', { className: `${P}-float` },
+            h('div', { className: `${P}-panel-filters` },
+              h(ArtifactFilterPicker, {
+                options: kindOptions, value: kind, label: t('kind.label'),
+                onSelect: key => changeFilter(setKind, key),
+              }),
+              h(ArtifactFilterPicker, {
+                options: extensionOptions, value: activeExt, label: t('filter.extensions'),
+                onSelect: key => changeFilter(setExt, key),
+              })),
+            h('span', { className: `${P}-sr-only`, role: 'status', 'aria-atomic': true },
+              `${t(`kind.${kind}`)} · ${extensionLabel} · ${t(matches.length === 1 ? 'summary.one' : 'summary.other', { count: matches.length })}`),
+            matches.length === 0 && h('p', { className: `${P}-panel-empty` }, t('panel.noMatches')),
+            matches.length > 0 && h('ul', { className: `${P}-panel-list` },
+              (fold && !expanded ? matches.slice(0, previewSize) : matches).map(item => {
+                const delivered = item.kinds.includes('delivered')
+                const extension = item.ext === 'markdown' ? 'MD' : item.ext.toUpperCase()
+                const directory = item.dir.endsWith('/') ? item.dir : `${item.dir}/`
+                const letters = Array.from(item.name)
+                const tailSize = Math.min(8, Math.ceil(letters.length / 2))
+                const body = {
+                  type: 'button',
+                  'aria-label': t('panel.open', { name: item.name }),
+                  'aria-description': delivered ? `${item.dir}, ${t('mark.delivered')}` : item.dir,
+                  onClick: () => openFile(item),
+                  ref: item === firstRevealed ? node => {
+                    if (!node || !focusRevealed.current) return
+                    focusRevealed.current = false
+                    node.focus()
+                  } : undefined,
+                }
+                return h('li', {
+                  key: item.path, className: `${P}-panel-item`,
+                },
+                  h('button', { ...body, className: `${P}-panel-open`, title: item.path },
+                    h('span', {
+                      className: `${P}-panel-file-type${item.ext ? ` ${P}-extension-tone` : ''}`,
+                      'aria-hidden': true, 'data-tone': 'neutral', style: extensionStyle(item.ext),
+                    }, extension ? h('span', null, extension) : h(Icon, { size: 12, d: ICON.page })),
+                    h('span', { className: `${P}-panel-name` },
+                      h('span', null, letters.slice(0, -tailSize).join('')),
+                      h('span', null, letters.slice(-tailSize).join(''))),
+                    h('span', { className: `${P}-panel-dir` }, h('bdi', { dir: 'ltr' }, directory)),
+                    delivered && h('span', { className: `${P}-panel-delivered`, title: t('mark.delivered') },
+                      h(Icon, { size: 12, d: ICON.check }))),
+                  h('span', { className: `${P}-panel-path`, 'aria-hidden': true }, item.path))
+              })),
+            fold,
+            h('p', { className: `${P}-panel-error`, role: 'status' },
+              failedName ? t('panel.openFailed', { name: failedName }) : null))
+        }
+
+        const sectionSlot = 'conversation.session.panel.section'
+        ctx.inject(['sidebarRight'], scoped => {
+          scoped.slots.inject(sectionSlot, () => scoped.slots.register({
+            name: sectionSlot, id: TAB_ID, order: 215, label: () => t('title'), locale: NS,
+          }, props => h(ArtifactsSection, { ...props, key: props.sessionId, sidebarRight: scoped.sidebarRight })))
+        })
 
         /** Better Sidebar's own pane: no slot hooks, so the same view is polled. */
         function PolledTab({ scope, host, visible }) {
@@ -1023,7 +1385,7 @@ window.__ModuleLoader__.load({
           return h(Card, {
             sessionId,
             view,
-            status: view !== null ? 'ready' : failed ? 'failed' : 'loading',
+            status: failed ? 'failed' : view != null ? 'ready' : 'loading',
             open,
             t,
           })
